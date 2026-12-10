@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Data (user subscriptions - don't commit)
+data/*.json
+
+# Environment
+.env
+*.env.local
+
+# OS
+.DS_Store
+Thumbs.db

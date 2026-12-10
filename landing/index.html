@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Professor Paws — +20 баллов к ЕГЭ</title>
+    <meta name="description" content="Подготовка к ОГЭ, ЕГЭ и английскому с Professor Paws. Опросы, теория, лайфхаки. Всего 45 Stars/мес.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #0F172A;
+            color: #F1F5F9;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ========== HERO ========== */
+        .hero {
+            position: relative;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 2rem 1rem;
+            background: linear-gradient(180deg, #0F172A 0%, #1E1B4B 50%, #0F172A 100%);
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle at 30% 50%, rgba(99, 102, 241, 0.08) 0%, transparent 50%),
+                        radial-gradient(circle at 70% 50%, rgba(99, 102, 241, 0.05) 0%, transparent 50%);
+            animation: pulse 8s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+
+        .hero-content { position: relative; z-index: 1; max-width: 800px; }
+
+        .badge {
+            display: inline-block;
+            background: rgba(99, 102, 241, 0.2);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            color: #A5B4FC;
+            padding: 0.5rem 1.5rem;
+            border-radius: 100px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 2rem;
+            letter-spacing: 0.5px;
+        }
+
+        .hero h1 {
+            font-size: clamp(2.5rem, 6vw, 4.5rem);
+            font-weight: 900;
+            line-height: 1.1;
+            margin-bottom: 1.5rem;
+            background: linear-gradient(135deg, #F1F5F9 0%, #A5B4FC 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero h1 .highlight {
+            background: linear-gradient(135deg, #6366F1, #818CF8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero p {
+            font-size: clamp(1rem, 2vw, 1.25rem);
+            color: #94A3B8;
+            line-height: 1.7;
+            margin-bottom: 2.5rem;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* ========== MASCOT ========== */
+        .mascot-container {
+            width: 200px;
+            height: 200px;
+            margin: 0 auto 2rem;
+            position: relative;
+        }
+
+        .mascot-placeholder {
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 5rem;
+            animation: float 3s ease-in-out infinite;
+            box-shadow: 0 0 60px rgba(99, 102, 241, 0.3);
+        }
+
+        .mascot-placeholder span {
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .mascot-caption {
+            color: #64748B;
+            font-size: 0.875rem;
+            margin-top: 0.75rem;
+            text-align: center;
+        }
+
+        /* ========== OFFER SECTION ========== */
+        .offer-section {
+            padding: 5rem 1rem;
+            max-width: 1100px;
+            margin: 0 auto;
+            text-align: center;
+        }
+
+        .offer-section h2 {
+            font-size: 2rem;
+            font-weight: 800;
+            margin-bottom: 3rem;
+            color: #F1F5F9;
+        }
+
+        .offer-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+
+        .offer-card {
+            background: rgba(30, 27, 75, 0.6);
+            border: 1px solid rgba(99, 102, 241, 0.15);
+            border-radius: 16px;
+            padding: 2rem;
+            text-align: center;
+            transition: transform 0.3s, border-color 0.3s;
+        }
+
+        .offer-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(99, 102, 241, 0.4);
+        }
+
+        .offer-card .icon {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .offer-card h3 {
+            font-size: 1.125rem;
+            font-weight: 700;
+            margin-bottom: 0.75rem;
+        }
+
+        .offer-card p {
+            color: #94A3B8;
+            font-size: 0.875rem;
+            line-height: 1.6;
+        }
+
+        /* ========== PRICING ========== */
+        .pricing {
+            padding: 4rem 1rem;
+            text-align: center;
+        }
+
+        .pricing-card {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(30, 27, 75, 0.6));
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 24px;
+            padding: 3rem 2rem;
+            max-width: 400px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .pricing-card::before {
+            content: '';
+            position: absolute;
+            inset: -1px;
+            border-radius: 24px;
+            background: linear-gradient(135deg, #6366F1, transparent, #6366F1);
+            z-index: -1;
+            opacity: 0.3;
+        }
+
+        .pricing-card .price {
+            font-size: 3.5rem;
+            font-weight: 900;
+            color: #F1F5F9;
+            margin-bottom: 0.5rem;
+        }
+
+        .pricing-card .price span {
+            font-size: 1.25rem;
+            color: #94A3B8;
+            font-weight: 500;
+        }
+
+        .pricing-card .period {
+            color: #64748B;
+            font-size: 0.9rem;
+            margin-bottom: 2rem;
+        }
+
+        .pricing-card ul {
+            list-style: none;
+            text-align: left;
+            margin-bottom: 2rem;
+        }
+
+        .pricing-card ul li {
+            padding: 0.5rem 0;
+            color: #CBD5E1;
+            font-size: 0.95rem;
+        }
+
+        .pricing-card ul li::before {
+            content: '✓ ';
+            color: #6366F1;
+            font-weight: 700;
+        }
+
+        /* ========== CTA ========== */
+        .cta-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: linear-gradient(135deg, #6366F1, #4F46E5);
+            color: white;
+            font-size: 1.125rem;
+            font-weight: 700;
+            padding: 1rem 2.5rem;
+            border-radius: 12px;
+            text-decoration: none;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 20px rgba(99, 102, 241, 0.3);
+        }
+
+        .cta-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(99, 102, 241, 0.4);
+        }
+
+        .cta-secondary {
+            display: inline-block;
+            color: #A5B4FC;
+            font-size: 0.9rem;
+            text-decoration: none;
+            margin-top: 1rem;
+            border-bottom: 1px solid transparent;
+            transition: border-color 0.2s;
+        }
+
+        .cta-secondary:hover {
+            border-bottom-color: #A5B4FC;
+        }
+
+        /* ========== FEATURES ========== */
+        .features {
+            padding: 4rem 1rem;
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .features h2 {
+            font-size: 1.75rem;
+            font-weight: 800;
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+        }
+
+        .feature-item {
+            padding: 1.5rem;
+            border-radius: 12px;
+            background: rgba(30, 27, 75, 0.3);
+            border: 1px solid rgba(99, 102, 241, 0.1);
+        }
+
+        .feature-item h3 {
+            font-size: 1.125rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            color: #E2E8F0;
+        }
+
+        .feature-item p {
+            color: #94A3B8;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        /* ========== FOOTER ========== */
+        footer {
+            padding: 3rem 1rem;
+            text-align: center;
+            color: #475569;
+            font-size: 0.8rem;
+            border-top: 1px solid rgba(99, 102, 241, 0.1);
+        }
+
+        footer a { color: #6366F1; text-decoration: none; }
+
+        /* ========== RESPONSIVE ========== */
+        @media (max-width: 768px) {
+            .offer-grid { grid-template-columns: 1fr; }
+            .features-grid { grid-template-columns: 1fr; }
+            .hero h1 { font-size: 2rem; }
+            .pricing-card .price { font-size: 2.5rem; }
+        }
+    </style>
+</head>
+<body>
+    <!-- HERO -->
+    <section class="hero">
+        <div class="hero-content">
+            <div class="badge">🔥 Подготовка к ОГЭ · ЕГЭ · English</div>
+            
+            <div class="mascot-container">
+                <div class="mascot-placeholder">
+                    <span>🐱</span>
+                </div>
+            </div>
+            <p class="mascot-caption">Professor Paws — поможет подготовиться к экзаменам</p>
+
+            <h1>
+                +20 баллов к ЕГЭ<br>
+                с <span class="highlight">Professor Paws</span>
+            </h1>
+            <p>
+                Ежедневные опросы, разбор ошибок, лайфхаки и теория. 
+                Готовься к ОГЭ, ЕГЭ и английскому языку в Telegram — 
+                эффективно и без лишней воды.
+            </p>
+            <a href="https://t.me/profpaws_bot" class="cta-button" target="_blank">
+                🚀 Перейти в бота
+            </a>
+            <br>
+            <a href="#how-it-works" class="cta-secondary">Как это работает?</a>
+        </div>
+    </section>
+
+    <!-- OFFER SECTION -->
+    <section class="offer-section" id="how-it-works">
+        <h2>Что ты получишь?</h2>
+        <div class="offer-grid">
+            <div class="offer-card">
+                <div class="icon">📐</div>
+                <h3>Подготовка к ОГЭ</h3>
+                <p>3 опроса в день по ключевым темам. Разбор типичных ошибок и лайфхаки для сдачи на максимум.</p>
+            </div>
+            <div class="offer-card">
+                <div class="icon">🎓</div>
+                <h3>Подготовка к ЕГЭ</h3>
+                <p>Ежедневные задания по актуальным темам. Сложные задачи, теория и секреты экспертов.</p>
+            </div>
+            <div class="offer-card">
+                <div class="icon">🌍</div>
+                <h3>Английский язык</h3>
+                <p>Грамматика, лексика, разговорные фразы. Подготовка к ЕГЭ по английскому и общий курс.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="features">
+        <h2>Почему Professor Paws?</h2>
+        <div class="features-grid">
+            <div class="feature-item">
+                <h3>📊 3 опроса в день</h3>
+                <p>По каждому направлению — чтобы материал закреплялся ежедневно. Всего 5 минут в день.</p>
+            </div>
+            <div class="feature-item">
+                <h3>🎯 Разбор ошибок</h3>
+                <p>После каждого опроса — подробное объяснение правильных ответов. Учишься на своих ошибках.</p>
+            </div>
+            <div class="feature-item">
+                <h3>🏆 Розыгрыши подписок</h3>
+                <p>Каждую неделю разыгрываем 2 бесплатные месячные подписки среди активных участников.</p>
+            </div>
+            <div class="feature-item">
+                <h3>⚡ Всё в Telegram</h3>
+                <p>Не нужно ставить дополнительные приложения. Всё работает прямо в Telegram — быстро и удобно.</p>
+            </div>
+            <div class="feature-item">
+                <h3>📈 Лайфхаки и теория</h3>
+                <p>Короткие, но ёмкие памятки и хитрости, которые реально помогают на экзаменах.</p>
+            </div>
+            <div class="feature-item">
+                <h3>💰 Доступно каждому</h3>
+                <p>Всего 45 Stars в месяц. Оплата прямо в Telegram через Stars — безопасно, без комиссий и привязки карт.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- PRICING -->
+    <section class="pricing" id="pricing">
+        <div class="pricing-card">
+            <div class="badge">Старт</div>
+            <div class="price">45 <span>Stars</span></div>
+            <div class="period">≈ 1 месяц подготовки</div>
+            <ul>
+                <li>3 опроса в день по выбранному направлению</li>
+                <li>Разбор ошибок и лайфхаки</li>
+                <li>Участие в розыгрыше подписок</li>
+                <li>Доступ к закрытому каналу</li>
+                <li>Нет автопродления — только ты решаешь</li>
+            </ul>
+            <a href="https://t.me/profpaws_bot" class="cta-button" target="_blank">
+                🚀 Начать подготовку
+            </a>
+        </div>
+    </section>
+
+    <!-- FOOTER -->
+    <footer>
+        <p>© 2026 Professor Paws · Подготовка к ОГЭ, ЕГЭ и английскому языку</p>
+        <p>
+            По вопросам: <a href="https://t.me/profpaws_bot">@profpaws_bot</a> · 
+            Самозанятый · НПД
+        </p>
+    </footer>
+</body>
+</html>
