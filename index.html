@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Professor Paws</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0F172A;
+            color: #F1F5F9;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ========== TELEGRAM COMPAT ========== */
+        .tg-body {
+            padding: 16px;
+            max-width: 480px;
+            margin: 0 auto;
+        }
+
+        /* ========== TYPOGRAPHY ========== */
+        .huge-title {
+            font-size: 28px;
+            font-weight: 900;
+            line-height: 1.15;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, #F1F5F9 0%, #A5B4FC 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .huge-title .accent {
+            background: linear-gradient(135deg, #6366F1, #818CF8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .title { font-size: 22px; font-weight: 800; margin-bottom: 12px; }
+        .subtitle { color: #94A3B8; font-size: 15px; line-height: 1.5; margin-bottom: 20px; }
+        .caption { color: #64748B; font-size: 13px; }
+
+        /* ========== MASCOT ========== */
+        .mascot-circle {
+            width: 80px; height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #6366F1, #4F46E5);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 40px;
+            margin: 0 auto 12px;
+            box-shadow: 0 0 40px rgba(99, 102, 241, 0.25);
+        }
+
+        /* ========== CARDS ========== */
+        .card {
+            background: rgba(30, 27, 75, 0.5);
+            border: 1px solid rgba(99, 102, 241, 0.12);
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 12px;
+            transition: border-color 0.2s;
+        }
+        .card:active { border-color: #6366F1; }
+        .card h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+        .card p { color: #94A3B8; font-size: 13px; line-height: 1.4; }
+        .card-row {
+            display: flex; align-items: center; gap: 12px;
+        }
+        .card-row .icon {
+            width: 44px; height: 44px; border-radius: 12px;
+            background: rgba(99, 102, 241, 0.15);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 22px; flex-shrink: 0;
+        }
+
+        /* ========== BUTTONS ========== */
+        .btn {
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+            width: 100%; padding: 14px 20px;
+            border: none; border-radius: 12px;
+            font-size: 16px; font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+            text-decoration: none;
+            margin-bottom: 10px;
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn-primary {
+            background: linear-gradient(135deg, #6366F1, #4F46E5);
+            color: white;
+            box-shadow: 0 4px 16px rgba(99, 102, 241, 0.25);
+        }
+        .btn-secondary {
+            background: rgba(99, 102, 241, 0.1);
+            color: #A5B4FC;
+            border: 1px solid rgba(99, 102, 241, 0.2);
+        }
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.1);
+            color: #FCA5A5;
+            border: 1px solid rgba(239, 68, 68, 0.2);
+        }
+        .btn-back {
+            background: transparent;
+            color: #94A3B8;
+            font-size: 14px;
+            font-weight: 500;
+            text-align: left;
+            justify-content: flex-start;
+            padding: 8px 4px;
+        }
+        .btn:disabled { opacity: 0.5; cursor: default; }
+
+        /* ========== CHECKLIST ========== */
+        .checklist { margin: 16px 0; }
+        .check-item {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 0;
+            color: #CBD5E1;
+            font-size: 14px;
+        }
+        .check-item .check { color: #6366F1; font-weight: 700; font-size: 16px; }
+        .check-item .cross { color: #64748B; }
+
+        /* ========== PRICE TAG ========== */
+        .price-tag {
+            text-align: center;
+            padding: 20px 0;
+            margin-bottom: 16px;
+        }
+        .price-tag .amount {
+            font-size: 42px; font-weight: 900;
+            color: #F1F5F9;
+        }
+        .price-tag .amount span {
+            font-size: 16px; color: #94A3B8; font-weight: 500;
+        }
+        .price-tag .period { color: #64748B; font-size: 14px; margin-top: 4px; }
+
+        /* ========== STATUS BADGE ========== */
+        .badge {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 6px 12px; border-radius: 20px;
+            font-size: 12px; font-weight: 600;
+            margin-bottom: 16px;
+        }
+        .badge-success { background: rgba(34, 197, 94, 0.15); color: #86EFAC; }
+        .badge-warning { background: rgba(245, 158, 11, 0.15); color: #FCD34D; }
+        .badge-info { background: rgba(99, 102, 241, 0.15); color: #A5B4FC; }
+
+        /* ========== LESSON LIST ========== */
+        .lesson-item {
+            padding: 14px 0;
+            border-bottom: 1px solid rgba(99, 102, 241, 0.08);
+            display: flex; align-items: center; gap: 12px;
+            cursor: pointer;
+        }
+        .lesson-item:last-child { border-bottom: none; }
+        .lesson-item .num {
+            width: 28px; height: 28px; border-radius: 8px;
+            background: rgba(99, 102, 241, 0.15);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: 700; color: #A5B4FC;
+            flex-shrink: 0;
+        }
+        .lesson-item .label { font-size: 14px; flex: 1; }
+        .lesson-item .status { font-size: 12px; color: #64748B; }
+
+        /* ========== PROGRESS BAR ========== */
+        .progress-bar {
+            width: 100%; height: 6px;
+            background: rgba(99, 102, 241, 0.1);
+            border-radius: 3px;
+            margin: 12px 0;
+        }
+        .progress-fill {
+            height: 100%; border-radius: 3px;
+            background: linear-gradient(90deg, #6366F1, #818CF8);
+            transition: width 0.5s;
+        }
+
+        /* ========== ANIMATIONS ========== */
+        .page {
+            display: none;
+            animation: fadeIn 0.25s ease;
+        }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* ========== LOADING ========== */
+        .loading {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 60px 20px;
+        }
+        .spinner {
+            width: 32px; height: 32px;
+            border: 3px solid rgba(99, 102, 241, 0.2);
+            border-top-color: #6366F1;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            margin-bottom: 12px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+<div class="tg-body">
+
+    <!-- ======== LOADING ======== -->
+    <div id="page-loading" class="page active loading">
+        <div class="spinner"></div>
+        <p>Загружаем курс…</p>
+    </div>
+
+    <!-- ======== WELCOME ======== -->
+    <div id="page-welcome" class="page">
+        <div class="mascot-circle">🐱</div>
+        <p class="caption" style="text-align:center;margin-bottom:20px;">Professor Paws</p>
+        <div class="huge-title">
+            +20 баллов к ЕГЭ<br>
+            <span class="accent">с Professor Paws</span>
+        </div>
+        <p class="subtitle">
+            Полный курс подготовки к ОГЭ, ЕГЭ и английскому языку.
+            Уроки, теория, практика — всё в одном месте.
+        </p>
+        <button class="btn btn-primary" onclick="showPage('page-directions')">
+            🚀 Выбрать направление
+        </button>
+        <button class="btn btn-secondary" onclick="openChannel()">
+            📢 Бесплатные опросы в канале
+        </button>
+    </div>
+
+    <!-- ======== DIRECTIONS ======== -->
+    <div id="page-directions" class="page">
+        <button class="btn btn-back" onclick="showPage('page-welcome')">← Назад</button>
+        <div class="title">Выбери направление</div>
+        <p class="subtitle">Получи доступ к полному курсу по выбранному предмету.</p>
+
+        <div class="card" onclick="selectDirection('oge')">
+            <div class="card-row">
+                <div class="icon">📐</div>
+                <div><h3>ОГЭ</h3><p>Математика, русский — полный курс</p></div>
+            </div>
+        </div>
+        <div class="card" onclick="selectDirection('ege')">
+            <div class="card-row">
+                <div class="icon">🎓</div>
+                <div><h3>ЕГЭ</h3><p>Профильные предметы — подготовка на 80+</p></div>
+            </div>
+        </div>
+        <div class="card" onclick="selectDirection('eng')">
+            <div class="card-row">
+                <div class="icon">🌍</div>
+                <div><h3>Английский</h3><p>С нуля до продвинутого + ЕГЭ English</p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======== COURSE (subscriber) ======== -->
+    <div id="page-course" class="page">
+        <button class="btn btn-back" onclick="showPage('page-directions')">← Назад</button>
+        <div class="badge badge-success">✅ Подписка активна</div>
+        <div class="title" id="course-title">Курс</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <span class="badge badge-info" id="course-directions-badge">ОГЭ</span>
+        </div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="course-progress" style="width:25%"></div>
+        </div>
+        <p style="font-size:13px;color:#94A3B8;margin-bottom:12px;" id="course-progress-text">Прогресс: 0 / 0 уроков</p>
+        <div id="course-lessons"></div>
+        <button class="btn btn-secondary" onclick="openChannel()" style="margin-top:12px;">
+            📢 Бесплатные опросы
+        </button>
+    </div>
+
+    <!-- ======== LESSON VIEW ======== -->
+    <div id="page-lesson" class="page">
+        <button class="btn btn-back" onclick="showPage('page-course')">← К курсу</button>
+        <div class="title" id="lesson-title">Урок</div>
+        <div id="lesson-content" style="line-height:1.6;color:#CBD5E1;font-size:14px;"></div>
+    </div>
+
+    <!-- ======== PAYMENT (non-subscriber) ======== -->
+    <div id="page-payment" class="page">
+        <button class="btn btn-back" onclick="showPage('page-directions')">← Назад</button>
+        <div class="title">Оформи подписку</div>
+        <p class="subtitle" id="payment-direction-label">Чтобы получить доступ к курсу по ОГЭ</p>
+
+        <div class="price-tag">
+            <div class="amount">45 <span>Stars</span></div>
+            <div class="period">≈ 1 месяц полного доступа</div>
+        </div>
+
+        <div class="checklist">
+            <div class="check-item"><span class="check">✓</span> Полный курс уроков и теории</div>
+            <div class="check-item"><span class="check">✓</span> Практические задания с разбором</div>
+            <div class="check-item"><span class="check">✓</span> 3 бесплатных опроса в день в канале</div>
+            <div class="check-item"><span class="check">✓</span> Розыгрыш 2 подписок каждую неделю</div>
+        </div>
+
+        <button class="btn btn-primary" id="pay-btn" onclick="paySubscription()">
+            ⭐ Оплатить 45 Stars
+        </button>
+        <button class="btn btn-secondary" onclick="openChannel()">
+            📢 Сначала посмотреть канал
+        </button>
+    </div>
+
+    <!-- ======== PAYMENT SUCCESS ======== -->
+    <div id="page-payment-success" class="page">
+        <div style="text-align:center;padding:40px 0;">
+            <div style="font-size:60px;margin-bottom:16px;">🎉</div>
+            <div class="title">Доступ Активирован!</div>
+            <p class="subtitle">Теперь ты можешь проходить курс и следить за прогрессом. Удачи на экзаменах! 🐱</p>
+            <button class="btn btn-primary" onclick="selectDirection(currentDirection)">🚀 Начать учиться</button>
+            <button class="btn btn-secondary" onclick="openChannel()">📢 Канал с опросами</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ===================== INIT =====================
+    const tg = window.Telegram?.WebApp;
+    let userId = null;
+    let currentDirection = null;
+    let isSubscriber = false;
+
+    // Courses data
+    const courses = {
+        oge: {
+            name: 'ОГЭ',
+            icon: '📐',
+            lessons: [
+                { title: 'Числа и вычисления', content: 'Натуральные, целые, рациональные числа. Дроби, проценты, пропорции.\n\nОсновные правила:\n- Сложение дробей: общий знаменатель\n- Процент от числа: число × процент / 100\n- Пропорция: a/b = c/d → ad = bc' },
+                { title: 'Алгебраические выражения', content: 'Формулы сокращённого умножения, разложение на множители, степени.\n\nКлючевые формулы:\n- (a+b)² = a² + 2ab + b²\n- (a-b)² = a² - 2ab + b²\n- a² - b² = (a-b)(a+b)' },
+                { title: 'Уравнения и неравенства', content: 'Линейные, квадратные уравнения. Системы уравнений.\n\nАлгоритм решения квадратного уравнения:\n1. ax² + bx + c = 0\n2. D = b² - 4ac\n3. x = (-b ± √D) / 2a' },
+                { title: 'Геометрия: треугольники', content: 'Признаки равенства, подобия треугольников. Теорема Пифагора.\n\n- c² = a² + b² (теорема Пифагора)\n- Площадь: S = ½ × a × h\n- Сумма углов: 180°' },
+                { title: 'Геометрия: окружность', content: 'Центральные и вписанные углы, касательные, хорды.\n\n- Вписанный угол = ½ центрального\n- Касательная ⟂ радиусу\n- Произведение отрезков хорд равны' },
+                { title: 'Вероятность и статистика', content: 'Классическая вероятность, частота, среднее арифметическое.\n\nP(A) = m/n, где m — благоприятные, n — всего исходов.' },
+                { title: 'Текстовые задачи', content: 'Движение, работа, проценты, смеси.\n\nv = s/t — формула пути\nA = P × t — формула работы' },
+                { title: 'Функции и графики', content: 'Линейная, квадратичная, обратная пропорциональность.\n\ny = kx + b — линейная\ny = ax² + bx + c — парабола\ny = k/x — гипербола' },
+            ]
+        },
+        ege: {
+            name: 'ЕГЭ',
+            icon: '🎓',
+            lessons: [
+                { title: 'Производная и её применение', content: 'Определение производной, правила дифференцирования, геометрический смысл.\n\n- (xⁿ)′ = nxⁿ⁻¹\n- (sin x)′ = cos x\n- (cos x)′ = -sin x\n- Производная суммы = сумма производных' },
+                { title: 'Первообразная и интеграл', content: 'Таблица первообразных, определённый интеграл, площадь фигуры.\n\n∫xⁿdx = xⁿ⁺¹/(n+1) + C\n∫₁² 2x dx = x²|₁² = 4 - 1 = 3' },
+                { title: 'Стереометрия', content: 'Объёмы и площади поверхностей многогранников и тел вращения.\n\n- V(куб) = a³\n- V(шар) = 4/3πR³\n- V(цилиндр) = πR²h' },
+                { title: 'Тригонометрия', content: 'Формулы приведения, основные тождества, уравнения.\n\n- sin²x + cos²x = 1\n- sin 2x = 2 sin x cos x\n- cos 2x = cos²x - sin²x' },
+                { title: 'Логарифмы', content: 'Свойства логарифмов, показательные и логарифмические уравнения.\n\n- log_a(bc) = log_a(b) + log_a(c)\n- log_a(b/c) = log_a(b) - log_a(c)\n- log_a(bⁿ) = n·log_a(b)' },
+                { title: 'Экономическая задача', content: 'Кредиты, вклады, оптимизация. Табличный метод.\n\nАлгоритм кредита:\n1. S — сумма, r — %, n — срок\n2. Платёж = S·r·(1+r)ⁿ/((1+r)ⁿ-1)' },
+                { title: 'Параметры', content: 'Уравнения и неравенства с параметром. Графический метод.\n\nРассмотреть все случаи параметра, при которых уравнение имеет ровно N корней.' },
+                { title: 'Теория вероятностей', content: 'Сложные вероятности, формулы Байеса, дисперсия.\n\nP(A∪B) = P(A) + P(B) - P(A∩B)' },
+            ]
+        },
+        eng: {
+            name: 'Английский',
+            icon: '🌍',
+            lessons: [
+                { title: 'Present Tenses', content: 'Present Simple, Present Continuous, Present Perfect.\n\nI do / I am doing / I have done\n\n- Simple: факты, привычки\n- Continuous: сейчас, временно\n- Perfect: результат, опыт' },
+                { title: 'Past Tenses', content: 'Past Simple, Past Continuous, Past Perfect, would/used to.\n\nI did / I was doing / I had done\n\n- Simple: завершённые действия\n- Continuous: процесс в прошлом\n- Perfect: действие до другого в прошлом' },
+                { title: 'Future Tenses', content: 'Will, going to, Future Continuous, Future Perfect.\n\n- Will: спонтанные решения, предсказания\n- Going to: планы, намерения\n- Future Continuous: процесс в будущем' },
+                { title: 'Conditionals', content: '0, 1, 2, 3 типы условных предложений.\n\n- Type 0: If + present, present (факты)\n- Type 1: If + present, will (реально)\n- Type 2: If + past, would (нереально)\n- Type 3: If + past perfect, would have (не было)' },
+                { title: 'Modal Verbs', content: 'Can, could, may, might, must, should, have to.\n\n- Must: обязанность (субъективная)\n- Have to: необходимость (объективная)\n- Should: рекомендация\n- May/Might: возможность/предположение' },
+                { title: 'Passive Voice', content: 'Активный и пассивный залог, все времена.\n\nActive: The cat ate the fish.\nPassive: The fish was eaten by the cat.\n\nФормула: be + V3 (ed)' },
+                { title: 'Phrasal Verbs', content: 'Топ-50 фразовых глаголов для ЕГЭ.\n\n- Give up — сдаваться\n- Look after — заботиться\n- Put off — откладывать\n- Take after — быть похожим\n- Break down — сломаться' },
+                { title: 'Essay Writing', content: 'Структура эссе для ЕГЭ: вступление, 2 аргумента, контраргумент, заключение.\n\nПлан:\n1. Introduction (перефраз темы)\n2. Your opinion (2 аргумента)\n3. Opposing view (1 контраргумент)\n4. Rebuttal (почему не согласен)\n5. Conclusion' },
+            ]
+        }
+    };
+
+    // ===================== SUBSCRIPTION CHECK =====================
+    function checkSubscriptionFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const sub = params.get('subscribed');
+        const dir = params.get('dir');
+        isSubscriber = sub === '1';
+        if (dir && courses[dir]) currentDirection = dir;
+        return isSubscriber;
+    }
+
+    // ===================== NAVIGATION =====================
+    function showPage(pageId) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(pageId).classList.add('active');
+        if (tg) tg.HapticFeedback?.impactOccurred('light');
+    }
+
+    // ===================== DIRECTION SELECTION =====================
+    async function selectDirection(dir) {
+        currentDirection = dir;
+        const course = courses[dir];
+        document.getElementById('course-title').textContent = `Курс: ${course.icon} ${course.name}`;
+        document.getElementById('course-directions-badge').textContent = course.name;
+        document.getElementById('payment-direction-label').textContent = `Чтобы получить доступ к курсу по ${course.name}`;
+
+        if (isSubscriber) {
+            renderCourse(dir);
+            showPage('page-course');
+        } else {
+            showPage('page-payment');
+        }
+    }
+
+    // ===================== COURSE RENDER =====================
+    function renderCourse(dir) {
+        const course = courses[dir];
+        const lessonsDiv = document.getElementById('course-lessons');
+        lessonsDiv.innerHTML = '';
+
+        course.lessons.forEach((lesson, i) => {
+            const item = document.createElement('div');
+            item.className = 'lesson-item';
+            item.onclick = () => openLesson(dir, i);
+            item.innerHTML = `
+                <div class="num">${i + 1}</div>
+                <div class="label">${lesson.title}</div>
+                <div class="status">→</div>
+            `;
+            lessonsDiv.appendChild(item);
+        });
+
+        document.getElementById('course-progress-text').textContent = `Всего: ${course.lessons.length} уроков`;
+        document.getElementById('course-progress').style.width = '0%';
+
+        // Store last direction
+        localStorage.setItem('lastDirection', dir);
+    }
+
+    // ===================== LESSON =====================
+    function openLesson(dir, index) {
+        const course = courses[dir];
+        const lesson = course.lessons[index];
+        document.getElementById('lesson-title').textContent = `Урок ${index + 1}: ${lesson.title}`;
+        document.getElementById('lesson-content').innerHTML = lesson.content.replace(/\n/g, '<br>');
+        showPage('page-lesson');
+    }
+
+    // ===================== PAYMENT =====================
+    function paySubscription() {
+        const btn = document.getElementById('pay-btn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Отправляем счёт…';
+
+        // Send data to bot to trigger invoice
+        if (tg) {
+            tg.sendData(JSON.stringify({
+                action: 'pay',
+                direction: currentDirection
+            }));
+        }
+    }
+
+    // ===================== CHANNEL =====================
+    function openChannel() {
+        if (tg) {
+            tg.openTelegramLink('https://t.me/professorkitten');
+        } else {
+            window.open('https://t.me/professorkitten', '_blank');
+        }
+    }
+
+    // ===================== INIT =====================
+    tg?.ready();
+    tg?.expand();
+
+    (function init() {
+        checkSubscriptionFromUrl();
+        showPage('page-welcome');
+    })();
+</script>
+</body>
+</html>
