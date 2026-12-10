@@ -104,10 +104,19 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     logger.info(f"User {user.id} @{user.username} started the bot")
 
+    sub_status = "1" if is_subscription_active(user.id) else "0"
+    sub = get_user_subscription(user.id)
+    sub_dir = (sub.get("direction", "").lower() if sub else "")
+
+    app_url = f"{MINI_APP_URL}?subscribed={sub_status}"
+    if sub_dir:
+        dir_map = {"огэ": "oge", "егэ": "ege", "английский": "eng"}
+        app_url += f"&dir={dir_map.get(sub_dir, 'oge')}"
+
     # Set menu button to open Mini App
     await context.bot.set_chat_menu_button(
         chat_id=user.id,
-        menu_button=MenuButtonWebApp(text="🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))
+        menu_button=MenuButtonWebApp(text="🚀 Открыть курс", web_app=WebAppInfo(url=app_url))
     )
 
     text = (
@@ -120,7 +129,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         text,
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+            [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=app_url))],
             [InlineKeyboardButton("📢 Бесплатный канал", url=CHANNEL_LINK)],
         ]),
         parse_mode=ParseMode.MARKDOWN
@@ -149,11 +158,11 @@ async def web_app_data_handler(update: Update, context: ContextTypes.DEFAULT_TYP
                 "total_amount": 0, "currency": "TEST", "is_test": True, "renewals": 0,
             }
             set_user_subscription(user.id, sub_data)
+            course_url = f"{MINI_APP_URL}?subscribed=1&dir={direction}"
             await update.effective_message.reply_text(
-                "🎉 *Тестовый доступ активирован!*\n\n"
-                "Открой курс и начни обучение 👇",
+                "🎉 *Тестовый доступ активирован!*\n\nОткрой курс и начни обучение 👇",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                    [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=course_url))],
                 ]),
                 parse_mode=ParseMode.MARKDOWN
             )
@@ -205,10 +214,13 @@ async def successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE)
     set_user_subscription(user.id, sub_data)
     logger.info(f"Subscription activated for user {user.id} until {expiry.isoformat()}")
 
+    dir_key = {"ОГЭ": "oge", "ЕГЭ": "ege", "Английский": "eng"}.get(direction, "oge")
+    course_url = f"{MINI_APP_URL}?subscribed=1&dir={dir_key}"
+
     await update.effective_message.reply_text(
         "🎉 *Доступ Активирован!*\n\nОткрывай курс и начинай подготовку! Удачи на экзаменах! 🐱",
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+            [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=course_url))],
             [InlineKeyboardButton("📢 Канал с опросами", url=CHANNEL_LINK)],
         ]),
         parse_mode=ParseMode.MARKDOWN
@@ -219,22 +231,25 @@ async def status_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if is_subscription_active(user.id):
         sub = get_user_subscription(user.id)
         days = days_until_expiry(user.id)
+        dir_key = {"ОГЭ": "oge", "ЕГЭ": "ege", "Английский": "eng"}.get(sub.get("direction", ""), "oge")
+        course_url = f"{MINI_APP_URL}?subscribed=1&dir={dir_key}"
         await update.message.reply_text(
             f"✅ *Подписка активна*\n\n"
             f"📌 Курс: *{sub.get('direction', 'ОГЭ')}*\n"
             f"⏳ Осталось: *{days} дн.*\n\n"
             f"Открывай курс и продолжай подготовку!",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=course_url))],
             ]),
             parse_mode=ParseMode.MARKDOWN
         )
     else:
+        app_url = f"{MINI_APP_URL}?subscribed=0"
         await update.message.reply_text(
             "❌ *Подписка не активна*\n\n"
             "Оформи подписку, чтобы получить доступ к полному курсу.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=app_url))],
                 [InlineKeyboardButton("📢 Бесплатный канал", url=CHANNEL_LINK)],
             ]),
             parse_mode=ParseMode.MARKDOWN
@@ -346,13 +361,12 @@ async def init_http_server(bot_app):
 
 # ===================== MAIN =====================
 
-async def run_bot_with_http():
-    """Run both the Telegram bot and HTTP server."""
+async def run_bot():
+    """Run the Telegram bot with polling mode (Mini App hosted on CDN)."""
     if not BOT_TOKEN:
         logger.error("BOT_TOKEN is not set!")
         return
 
-    # Build bot
     builder = Application.builder().token(BOT_TOKEN)
     builder.post_init(post_init)
     bot = builder.build()
@@ -364,58 +378,17 @@ async def run_bot_with_http():
     bot.add_handler(PreCheckoutQueryHandler(pre_checkout))
     bot.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
 
-    # Start bot
-    if WEBHOOK_URL:
-        # Webhook mode
-        webhook_path = f"/webhook/{SECRET}"
-        full_webhook = f"{WEBHOOK_URL}{webhook_path}"
-        await bot.bot.set_webhook(url=full_webhook, allowed_updates=["message", "callback_query", "pre_checkout_query"])
-        logger.info(f"Webhook set to {full_webhook}")
+    logger.info("Starting bot in polling mode")
+    await bot.initialize()
+    await bot.start()
+    await bot.updater.start_polling(allowed_updates=["message", "callback_query", "pre_checkout_query"])
+    logger.info("Bot is running!")
 
-        # Start webhook server
-        app = await init_http_server(bot)
-
-        # Add webhook endpoint to the same server
-        async def webhook_handler(request):
-            data = await request.json()
-            update = Update.de_json(data, bot.bot)
-            if update:
-                await bot.process_update(update)
-            return web.Response(text="ok")
-
-        app.router.add_post(webhook_path, webhook_handler)
-        app_runner = web.AppRunner(app)
-        await app_runner.setup()
-        site = web.TCPSite(app_runner, "0.0.0.0", PORT)
-        await site.start()
-        logger.info(f"HTTP+Webhook server running on 0.0.0.0:{PORT}")
-
-        # Keep running
+    # Keep running
+    try:
         await asyncio.Event().wait()
-
-    else:
-        # Polling mode + HTTP server
-        app = await init_http_server(bot)
-        runner = web.AppRunner(app)
-        await runner.setup()
-        site = web.TCPSite(runner, "0.0.0.0", PORT)
-        await site.start()
-        logger.info(f"HTTP server running on 0.0.0.0:{PORT}")
-
-        # Start bot polling
-        await bot.initialize()
-        await bot.start()
-        logger.info("Bot started in polling mode")
-
-        # Run both
-        try:
-            await asyncio.gather(
-                bot.updater.start_polling(allowed_updates=["message", "callback_query", "pre_checkout_query"]),
-                asyncio.Event().wait()
-            )
-        finally:
-            await bot.stop()
-            await runner.cleanup()
+    finally:
+        await bot.stop()
 
 def main():
     if TEST_MODE:
@@ -427,7 +400,7 @@ def main():
     logger.info(f"Mini App URL: {MINI_APP_URL}")
     logger.info(f"Channel: {CHANNEL_LINK}")
 
-    asyncio.run(run_bot_with_http())
+    asyncio.run(run_bot())
 
 if __name__ == "__main__":
     main()

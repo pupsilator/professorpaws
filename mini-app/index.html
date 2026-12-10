@@ -378,30 +378,14 @@
         }
     };
 
-    // ===================== API =====================
-    const API_BASE = window.location.origin;
-
-    async function checkSubscription() {
-        try {
-            const initData = tg?.initData || '';
-            const resp = await fetch(`${API_BASE}/api/check-subscription`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ initData })
-            });
-            const data = await resp.json();
-            userId = data.user_id;
-            isSubscriber = data.is_subscriber;
-            if (data.subscription) {
-                document.getElementById('course-title').textContent = `Курс ${data.subscription.direction || 'ОГЭ'}`;
-            }
-            return data;
-        } catch (e) {
-            console.error('API error:', e);
-            // Fallback: assume not subscriber
-            isSubscriber = false;
-            return { is_subscriber: false };
-        }
+    // ===================== SUBSCRIPTION CHECK =====================
+    function checkSubscriptionFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const sub = params.get('subscribed');
+        const dir = params.get('dir');
+        isSubscriber = sub === '1';
+        if (dir && courses[dir]) currentDirection = dir;
+        return isSubscriber;
     }
 
     // ===================== NAVIGATION =====================
@@ -489,8 +473,8 @@
     tg?.ready();
     tg?.expand();
 
-    (async function init() {
-        await checkSubscription();
+    (function init() {
+        checkSubscriptionFromUrl();
         showPage('page-welcome');
     })();
 </script>
