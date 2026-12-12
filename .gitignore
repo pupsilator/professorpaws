@@ -16,3 +16,6 @@ data/*.json
 # OS
 .DS_Store
 Thumbs.db
+# local checks
+_check*.js
+_local_test.js

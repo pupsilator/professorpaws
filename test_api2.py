@@ -1,4 +1,4 @@
-"""Second test pass: test-mode payment grant + unlock + legal pages."""
+﻿"""Second test pass: test-mode payment grant + unlock + legal pages."""
 import hashlib
 import hmac
 import json
@@ -7,13 +7,14 @@ import urllib.parse
 
 import requests
 
-BOT_TOKEN = "9122007853:AAGG73OTQ3Omt8DfZQNNxniNa0H-9ZkHwwU"
+import os
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 BASE = "http://localhost:8080"
 USER_ID = 999000000 + (int(time.time()) % 900000)
 
 
 def make_init_data(user_id: int) -> str:
-    user = json.dumps({"id": user_id, "first_name": "Тест2", "username": "test2"},
+    user = json.dumps({"id": user_id, "first_name": "РўРµСЃС‚2", "username": "test2"},
                       ensure_ascii=False, separators=(",", ":"))
     fields = {"auth_date": str(int(time.time())), "query_id": "AAHtest2", "user": user}
     dcs = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
@@ -68,3 +69,4 @@ for path in ("/offer", "/privacy"):
     assert r.status_code == 200
 
 print("\nPASS 2 OK")
+

@@ -1,4 +1,4 @@
-"""End-to-end API test with a valid Telegram initData signature."""
+﻿"""End-to-end API test with a valid Telegram initData signature."""
 import hashlib
 import hmac
 import json
@@ -7,13 +7,14 @@ import urllib.parse
 
 import requests
 
-BOT_TOKEN = "9122007853:AAGG73OTQ3Omt8DfZQNNxniNa0H-9ZkHwwU"
+import os
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 BASE = "http://localhost:8080"
 USER_ID = 999000001
 
 
 def make_init_data(user_id: int) -> str:
-    user = json.dumps({"id": user_id, "first_name": "Тест", "username": "test_user"},
+    user = json.dumps({"id": user_id, "first_name": "РўРµСЃС‚", "username": "test_user"},
                       ensure_ascii=False, separators=(",", ":"))
     fields = {
         "auth_date": str(int(time.time())),
@@ -94,3 +95,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
