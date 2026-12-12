@@ -1,29 +1,129 @@
-# 🐱 Professor Paws — Exam Prep Bot
+# Professor Paws — мини-приложение для подготовки к ОГЭ, ЕГЭ и английскому
 
-Подготовка к ОГЭ, ЕГЭ и английскому языку в Telegram.
+Телеграм-бот + Mini App: короткие уроки (карточки теории + вопросы с разбором),
+XP, серия дней, прогресс, пейвол после первого бесплатного урока, оплата Telegram Stars.
 
-## Состав проекта
+Сделано по модели LingoFox: интерфейс в мини-аппе, уведомления и оплата — через бота.
 
+---
+
+## Что внутри
+
+| Файл | Зачем |
+|---|---|
+| `bot.py` | бот + HTTP-сервер: API, раздача Mini App, вебхук/поллинг, оплаты, напоминания |
+| `content.py` | уроки по трём направлениям (теория + вопросы + разборы) |
+| `db.py` | SQLite: пользователи, прогресс, подписки, платежи, события аналитики |
+| `legal.py` | оферта и политика конфиденциальности |
+| `webapp/index.html` | Mini App (тёмная тема, уроки, пейволл, профиль) |
+| `webapp/content.local.js` | контент для демо-режима без сервера |
+| `landing/index.html` | продающий лендинг |
+| `Dockerfile`, `render.yaml` | деплой |
+
+### Как устроена петля ценности
+
+Пришёл → выбрал направление → прошёл урок (теория → вопросы → разбор) →
+получил XP и серию → вернулся завтра за следующим уроком.
+
+Пейвол после первого урока: первый урок бесплатный, дальше — подписка.
+
+### Тарифы
+
+- Неделя — 49 Stars (якорь)
+- Месяц — 45 Stars (основной)
+
+Месяц оформляется как подписка Telegram (`subscription_period = 2592000`).
+Неделя — разовый платёж, доступ на 7 дней.
+
+---
+
+## Переменные окружения
+
+| Переменная | Обязательно | Описание |
+|---|---|---|
+| `BOT_TOKEN` | да | токен из @BotFather |
+| `WEBHOOK_URL` | для продакшена | `https://ваш-домен` — включает режим вебхука |
+| `MINI_APP_URL` | да в проде | публичный HTTPS-адрес Mini App (тот же домен + `/`) |
+| `WEBHOOK_SECRET` | желательно | секрет пути вебхука |
+| `CHANNEL_LINK` | нет | ссылка на бесплатный канал |
+| `BOT_USERNAME` | нет | username бота без @ |
+| `ADMIN_IDS` | нет | Telegram ID админов через запятую (`/stats`, `/grant`, `/refund`) |
+| `TEST_MODE` | нет | `true` — оплата эмулируется (для тестов) |
+
+Токен и ключи — только в переменных окружения, не в коде.
+
+---
+
+## Локальный запуск
+
+```bash
+pip install -r requirements.txt
+set BOT_TOKEN=...
+set CHANNEL_LINK=https://t.me/professorkitten
+set TEST_MODE=true
+python bot.py
 ```
-exam-prep-bot/
-├── bot.py                   # Telegram бот (Python, python-telegram-bot)
-├── requirements.txt         # Зависимости
-├── render.yaml              # Конфиг для Render.com
-├── landing/
-│   └── index.html           # Продающий лендинг
-├── channel_content/
-│   └── content_plan.md      # Контент-план для канала
-└── public/                  # Для GitHub Pages
+
+Откройте http://localhost:8080 — это Mini App.
+API проверяется `python test_api.py` и `python test_api2.py`
+(логика Mini App — `python test_local_mode.py`).
+
+---
+
+## Деплой 24/7
+
+### Вариант A — Render (проще всего)
+
+1. Убедитесь, что `render.yaml` в репозитории.
+2. render.com → New → Blueprint → выберите репозиторий.
+3. Заполните `BOT_TOKEN`, `WEBHOOK_URL` (`https://<сервис>.onrender.com`),
+   `MINI_APP_URL` (тот же адрес), `ADMIN_IDS`.
+4. Deploy.
+
+> Важно: на бесплатном плане Render сервис засыпает. Первый запрос после сна
+> идёт ~30 секунд, а Telegram ждёт ответ на `pre_checkout_query` 10 секунд —
+> оплата может сломаться. Для приёма денег берите план Starter ($7) или VPS.
+
+### Вариант B — VPS (рекомендуется для продакшена)
+
+```bash
+git clone <репозиторий>
+cd exam-prep-bot
+python -m venv venv && venv/bin/pip install -r requirements.txt
+# создайте .env и systemd-сервис
+python bot.py
 ```
 
-## Быстрый старт для оператора
+Снаружи поставьте nginx + HTTPS (Let's Encrypt) и укажите `WEBHOOK_URL` на домен.
 
-См. [SETUP_INSTRUCTIONS.md](SETUP_INSTRUCTIONS.md)
+### Вариант C — Docker
 
-## Технические детали
+```bash
+docker build -t profpaws .
+docker run -d -p 8080:8080 -e BOT_TOKEN=... -e WEBHOOK_URL=https://... -e MINI_APP_URL=https://... profpaws
+```
 
-- **Бот**: Python 3.14, python-telegram-bot 22.8
-- **Оплата**: ЮMoney (ЮKassa) — 69 ₽/мес
-- **Подписка**: 30 дней (ручное управление, т.к. Telegram Stars недоступны в РФ)
-- **Хостинг**: Render.com (бесплатный tier, webhook)
-- **Лендинг**: GitHub Pages
+---
+
+## Чек-лист перед запуском
+
+- [ ] `TEST_MODE=false`, токен и ключи не в коде
+- [ ] `BOT_TOKEN` и `WEBHOOK_URL` заданы, вебхук установлен (лог `Webhook set`)
+- [ ] Mini App открывается из бота и с телефона
+- [ ] Оплата проверена на тестовом аккаунте (не на создателе)
+- [ ] Ответы не приходят на клиент (проверено `test_api.py`)
+- [ ] Повторное уведомление об оплате не выдаёт доступ дважды (idempotency)
+- [ ] `/paysupport` отвечает
+- [ ] Оферта и политика открываются (`/offer`, `/privacy`)
+- [ ] Лендинг открывается, кнопка ведёт в бота
+- [ ] Канал с бесплатными опросами наполнен
+- [ ] Дневное напоминание в 19:00 работает
+
+---
+
+## Аналитика
+
+События пишутся в таблицу `events`: `start` (с источником), `aha` (урок пройден),
+`paywall_view`, `pay`. Диплинк источника: `https://t.me/<бот>?start=tiktok1`.
+
+`/stats` (для админов) показывает пользователей, платежи, активные подписки и события.
