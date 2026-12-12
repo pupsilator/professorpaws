@@ -1,406 +1,705 @@
 """
-Professor Paws Exam Prep Bot + Mini App
-========================================
-Telegram bot for OGE/EGE/English exam preparation with Telegram Stars.
+Professor Paws — Telegram bot + Mini App backend.
 
-Mini App interface: full course, lessons, payment
-Channel: free polls/questions for traffic
+One process serves:
+  * Telegram bot (polling locally, webhook in production)
+  * Mini App static files
+  * JSON API for the Mini App (profile, lesson completion, invoices)
+
+Run:
+  BOT_TOKEN=... python bot.py
 """
 
+import asyncio
+import hashlib
+import hmac
+import json
 import logging
 import os
-import json
-import asyncio
+import time
+import urllib.parse
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from aiohttp import web
 from telegram import (
-    Update, InlineKeyboardButton, InlineKeyboardMarkup,
-    LabeledPrice, BotCommand, WebAppInfo, MenuButtonWebApp
+    BotCommand,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    LabeledPrice,
+    MenuButtonWebApp,
+    Update,
+    WebAppInfo,
 )
 from telegram.constants import ParseMode
 from telegram.ext import (
-    Application, CommandHandler, CallbackQueryHandler,
-    MessageHandler, filters, PreCheckoutQueryHandler,
-    ContextTypes
+    Application,
+    ApplicationBuilder,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    PreCheckoutQueryHandler,
+    filters,
 )
 
-import aiohttp
-from aiohttp import web
+import content
+import db
+import legal
 
-# ===================== CONFIG =====================
+# ============================ CONFIG ============================
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+BOT_USERNAME = os.environ.get("BOT_USERNAME", "profpaws_bot")
 PORT = int(os.environ.get("PORT", 8080))
-WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "")
-SECRET = os.environ.get("WEBHOOK_SECRET", "profpaws2026")
+WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "").rstrip("/")
+WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "profpaws-webhook")
 CHANNEL_LINK = os.environ.get("CHANNEL_LINK", "https://t.me/professorkitten")
-MINI_APP_URL = os.environ.get("MINI_APP_URL", f"http://localhost:{PORT}")
+ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "5550135165").split(",") if x.strip()}
 
-SUBSCRIPTION_PRICE_STARS = 45
-SUBSCRIPTION_DAYS = 30
-SUBSCRIPTION_PERIOD = 2592000
+# Mini App is served by this same server.
+# In production set MINI_APP_URL to the public HTTPS URL of this service.
+MINI_APP_URL = os.environ.get("MINI_APP_URL", WEBHOOK_URL or f"http://localhost:{PORT}").rstrip("/")
 
 TEST_MODE = os.environ.get("TEST_MODE", "").lower() in ("true", "1", "yes", "y")
-TEST_DAYS = 1
 
+WEBAPP_DIR = Path("webapp")
 DATA_DIR = Path("data")
-DATA_DIR.mkdir(exist_ok=True)
-USERS_FILE = DATA_DIR / "users.json"
-MINI_APP_DIR = Path("mini-app")
 
 logging.basicConfig(
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    level=logging.INFO
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    level=logging.INFO,
 )
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("profpaws")
 
-# ===================== DATA LAYER =====================
 
-def load_users() -> dict:
-    if USERS_FILE.exists():
-        try:
-            return json.loads(USERS_FILE.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, IOError):
-            return {}
-    return {}
+# ============================ INIT DATA VERIFICATION ============================
 
-def save_users(users: dict):
-    USERS_FILE.write_text(json.dumps(users, ensure_ascii=False, indent=2), encoding="utf-8")
-
-def get_user_subscription(user_id: int) -> dict | None:
-    users = load_users()
-    return users.get(str(user_id))
-
-def set_user_subscription(user_id: int, sub_data: dict):
-    users = load_users()
-    users[str(user_id)] = sub_data
-    save_users(users)
-
-def is_subscription_active(user_id: int) -> bool:
-    sub = get_user_subscription(user_id)
-    if not sub or not sub.get("active", False):
-        return False
+def verify_init_data(init_data: str) -> dict | None:
+    """Validate Telegram WebApp initData signature. Returns user dict or None."""
+    if not init_data:
+        return None
     try:
-        expiry = datetime.fromisoformat(sub["expires_at"])
-        return datetime.now() < expiry
-    except (ValueError, KeyError):
-        return False
-
-def days_until_expiry(user_id: int) -> int:
-    sub = get_user_subscription(user_id)
-    if not sub:
-        return 0
+        parsed = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
+    except Exception:
+        return None
+    received_hash = parsed.pop("hash", None)
+    if not received_hash:
+        return None
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+    computed = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(computed, received_hash):
+        return None
+    # auth_date freshness: 24h
     try:
-        expiry = datetime.fromisoformat(sub["expires_at"])
-        return max(0, (expiry - datetime.now()).days)
-    except (ValueError, KeyError):
-        return 0
+        auth_date = int(parsed.get("auth_date", "0"))
+    except ValueError:
+        return None
+    if time.time() - auth_date > 86400:
+        return None
+    try:
+        user = json.loads(parsed.get("user", "{}"))
+    except json.JSONDecodeError:
+        return None
+    if not user.get("id"):
+        return None
+    return user
 
-# ===================== BOT HANDLERS =====================
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /start — open Mini App."""
+def get_user_from_request(user_json: dict) -> dict:
+    uid = int(user_json["id"])
+    db.upsert_user(uid, user_json.get("username", ""), user_json.get("first_name", ""))
+    return user_json
+
+
+# ============================ BOT HANDLERS ============================
+
+def mini_app_url(user_id: int, direction: str | None = None) -> str:
+    return MINI_APP_URL
+
+
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    logger.info(f"User {user.id} @{user.username} started the bot")
+    source = None
+    if context.args:
+        source = context.args[0][:64]
+    db.upsert_user(user.id, user.username or "", user.first_name or "", source)
 
-    sub_status = "1" if is_subscription_active(user.id) else "0"
-    sub = get_user_subscription(user.id)
-    sub_dir = (sub.get("direction", "").lower() if sub else "")
+    # Menu button opens the Mini App
+    try:
+        await context.bot.set_chat_menu_button(
+            chat_id=user.id,
+            menu_button=MenuButtonWebApp(text="Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL)),
+        )
+    except Exception as e:
+        logger.warning("menu button failed: %s", e)
 
-    app_url = f"{MINI_APP_URL}?subscribed={sub_status}"
-    if sub_dir:
-        dir_map = {"огэ": "oge", "егэ": "ege", "английский": "eng"}
-        app_url += f"&dir={dir_map.get(sub_dir, 'oge')}"
-
-    # Set menu button to open Mini App
-    await context.bot.set_chat_menu_button(
-        chat_id=user.id,
-        menu_button=MenuButtonWebApp(text="🚀 Открыть курс", web_app=WebAppInfo(url=app_url))
-    )
+    sub_active = db.is_subscribed(user.id)
+    if sub_active:
+        left = db.days_left(user.id)
+        status_line = f"Подписка активна, осталось {left} дн."
+    else:
+        status_line = "Подписка не оформлена. Первый урок — бесплатно."
 
     text = (
-        "🐱 *Professor Paws* — подготовка к ОГЭ, ЕГЭ и английскому\n\n"
-        "📢 *Бесплатный канал* — опросы и вопросы каждый день\n"
-        "🎓 *Курс* — полная подготовка по подписке (45 Stars/мес)\n\n"
-        "👇 Нажми кнопку ниже, чтобы открыть курс"
+        "Professor Paws — подготовка к ОГЭ, ЕГЭ и английскому\n\n"
+        "3 опроса в день в бесплатном канале\n"
+        "Полные уроки с теорией и практикой — в приложении\n\n"
+        f"{status_line}\n\n"
+        "Нажми кнопку ниже, чтобы начать."
     )
 
     await update.message.reply_text(
         text,
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=app_url))],
-            [InlineKeyboardButton("📢 Бесплатный канал", url=CHANNEL_LINK)],
+            [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+            [InlineKeyboardButton("Бесплатный канал", url=CHANNEL_LINK)],
         ]),
-        parse_mode=ParseMode.MARKDOWN
     )
 
-async def web_app_data_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle data sent from Mini App (payment request)."""
+
+async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    data = json.loads(update.effective_message.web_app_data.data)
-    logger.info(f"WebApp data from {user.id}: {data}")
+    if db.is_subscribed(user.id):
+        sub = db.get_subscription(user.id) or {}
+        left = db.days_left(user.id)
+        plan = content.PLANS.get(sub.get("plan", ""), {}).get("label", "—")
+        await update.message.reply_text(
+            f"Подписка активна\n\n"
+            f"Тариф: {plan}\n"
+            f"Осталось: {left} дн.\n"
+            f"Открывай приложение и продолжай обучение.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+            ]),
+        )
+    else:
+        await update.message.reply_text(
+            "Подписка не активна.\n\n"
+            "Первый урок в каждом направлении бесплатный. "
+            "Полный доступ — от 45 Stars в месяц.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                [InlineKeyboardButton("Бесплатный канал", url=CHANNEL_LINK)],
+            ]),
+        )
 
-    action = data.get("action")
-    if action == "pay":
-        direction = data.get("direction", "oge")
-        direction_ru = {"oge": "ОГЭ", "ege": "ЕГЭ", "eng": "Английский"}.get(direction, "ОГЭ")
 
-        if TEST_MODE:
-            # Test mode: grant free access directly
-            now = datetime.now()
-            expiry = now + timedelta(days=TEST_DAYS)
-            sub_data = {
-                "user_id": user.id, "username": user.username or "",
-                "full_name": user.full_name or "", "direction": direction_ru,
-                "active": True, "started_at": now.isoformat(), "expires_at": expiry.isoformat(),
-                "telegram_payment_charge_id": "test", "provider_payment_charge_id": "test",
-                "total_amount": 0, "currency": "TEST", "is_test": True, "renewals": 0,
-            }
-            set_user_subscription(user.id, sub_data)
-            course_url = f"{MINI_APP_URL}?subscribed=1&dir={direction}"
-            await update.effective_message.reply_text(
-                "🎉 *Тестовый доступ активирован!*\n\nОткрой курс и начни обучение 👇",
-                reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=course_url))],
-                ]),
-                parse_mode=ParseMode.MARKDOWN
+async def cmd_paysupport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Поддержка по платежам\n\n"
+        "Если оплата прошла, а доступ не появился — напиши сюда же "
+        "дату и сумму платежа, разберёмся в течение 24 часов.\n\n"
+        "Оплата проходит в Telegram Stars. Чек хранится в профиле Telegram."
+    )
+
+
+async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Команды:\n"
+        "/start — открыть приложение\n"
+        "/status — статус подписки\n"
+        "/paysupport — поддержка по оплате\n"
+        "/help — эта справка"
+    )
+
+
+async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id not in ADMIN_IDS:
+        return
+    events = db.event_counts()
+    pay = db.payment_stats()
+    await update.message.reply_text(
+        "Статистика\n\n"
+        f"Пользователей: {db.count_users()}\n"
+        f"Платежей: {pay['count']} на {pay['stars']} Stars\n"
+        f"Активных подписок: {len(db.customers_with_active_sub())}\n\n"
+        f"События: {json.dumps(events, ensure_ascii=False)}"
+    )
+
+
+async def cmd_grant(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin: /grant <user_id> <days>"""
+    if update.effective_user.id not in ADMIN_IDS:
+        return
+    args = context.args
+    if len(args) < 2:
+        await update.message.reply_text("Использование: /grant <user_id> <days>")
+        return
+    try:
+        uid = int(args[0])
+        days = int(args[1])
+    except ValueError:
+        await update.message.reply_text("user_id и days должны быть числами")
+        return
+    expiry = db.activate_subscription(uid, "manual", days, is_test=True)
+    await update.message.reply_text(f"Доступ выдан пользователю {uid} до {expiry:%Y-%m-%d %H:%M}")
+
+
+async def cmd_refund(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin: /refund <telegram_payment_charge_id> — refund stars and revoke access."""
+    if update.effective_user.id not in ADMIN_IDS:
+        return
+    if not context.args:
+        await update.message.reply_text("Использование: /refund <telegram_payment_charge_id>")
+        return
+    charge_id = context.args[0]
+    try:
+        await context.bot.refund_star_payment(
+            user_id=update.effective_user.id,
+            telegram_payment_charge_id=charge_id,
+        )
+    except Exception as e:
+        await update.message.reply_text(f"Возврат не удался: {e}")
+        return
+    # revoke access
+    with db.db() as conn:
+        conn.execute("DELETE FROM subscriptions WHERE user_id=?", (update.effective_user.id,))
+    await update.message.reply_text("Возврат выполнен, доступ отозван.")
+
+
+# ============================ PAYMENTS ============================
+
+def plan_payload(plan_key: str, direction: str, user_id: int) -> str:
+    return f"{plan_key}|{direction}|{user_id}|{int(time.time())}"
+
+
+def parse_payload(payload: str) -> dict:
+    parts = payload.split("|")
+    if len(parts) >= 3:
+        return {"plan": parts[0], "direction": parts[1], "user_id": parts[2]}
+    return {"plan": "month", "direction": "oge", "user_id": "0"}
+
+
+async def _make_invoice_link(application: Application, plan_key: str, direction: str, user_id: int) -> str | None:
+    plan = content.PLANS[plan_key]
+    payload = plan_payload(plan_key, direction, user_id)
+    kwargs = dict(
+        title=f"Professor Paws — {plan['label']}",
+        description=f"Доступ к урокам по направлению {content.DIRECTIONS.get(direction, {}).get('name', direction)} на {plan['days']} дн.",
+        payload=payload,
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label=f"Доступ на {plan['days']} дн.", amount=plan["stars"])],
+    )
+    if plan_key == "month":
+        # Telegram subscriptions support exactly 30 days.
+        try:
+            return await application.bot.create_invoice_link(
+                **kwargs, subscription_period=2592000
             )
-        else:
-            # Send Stars invoice
-            payload = f"sub_{direction}_{user.id}_{int(datetime.now().timestamp())}"
-            await context.bot.send_invoice(
-                chat_id=user.id,
-                title=f"Professor Paws — {direction_ru}",
-                description=f"Месячная подписка на курс по {direction_ru}",
-                payload=payload,
-                provider_token="",
-                currency="XTR",
-                prices=[LabeledPrice(label="Месячная подписка (30 дней)", amount=SUBSCRIPTION_PRICE_STARS)],
-                need_name=False, need_phone_number=False, need_email=False,
-                need_shipping_address=False, is_flexible=False,
-                max_tip_amount=0, suggested_tip_amounts=[],
-            )
+        except Exception as e:
+            logger.warning("subscription link failed, fallback to one-time: %s", e)
+    return await application.bot.create_invoice_link(**kwargs)
+
 
 async def pre_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.pre_checkout_query
-    logger.info(f"Pre-checkout: user {query.from_user.id}, payload={query.invoice_payload}")
-    await query.answer(ok=True)
+    """Answer immediately — Telegram cancels the payment after 10 seconds."""
+    q = update.pre_checkout_query
+    await q.answer(ok=True)
+
 
 async def successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE):
     payment = update.effective_message.successful_payment
     user = update.effective_user
-    payload = payment.invoice_payload
+    payload = parse_payload(payment.invoice_payload)
+    charge_id = payment.telegram_payment_charge_id
 
-    direction = "ОГЭ"
-    if "oge" in payload: direction = "ОГЭ"
-    elif "ege" in payload: direction = "ЕГЭ"
-    elif "eng" in payload: direction = "Английский"
+    # Idempotency: never grant twice for the same charge.
+    is_new = db.save_payment(
+        charge_id, user.id, payload["plan"], payment.total_amount, payment.invoice_payload
+    )
+    if not is_new:
+        logger.info("duplicate payment %s ignored", charge_id)
+        return
 
-    now = datetime.now()
-    expiry = now + timedelta(days=SUBSCRIPTION_DAYS)
-    existing = get_user_subscription(user.id)
-    renewals = (existing.get("renewals", 0) if existing else 0) + 1 if existing and existing.get("active") else 0
+    days = content.PLANS.get(payload["plan"], content.PLANS["month"])["days"]
+    # If Telegram gave us a subscription expiry, honor it.
+    expiry_ts = getattr(payment, "subscription_expiration_date", None)
+    if expiry_ts:
+        try:
+            days = max(1, round((datetime.fromtimestamp(expiry_ts) - datetime.now()).total_seconds() / 86400))
+        except Exception:
+            pass
 
-    sub_data = {
-        "user_id": user.id, "username": user.username or "",
-        "full_name": user.full_name or "", "direction": direction,
-        "active": True, "started_at": now.isoformat(), "expires_at": expiry.isoformat(),
-        "telegram_payment_charge_id": payment.telegram_payment_charge_id,
-        "provider_payment_charge_id": payment.provider_payment_charge_id,
-        "total_amount": payment.total_amount, "currency": payment.currency,
-        "renewals": renewals,
-    }
-    set_user_subscription(user.id, sub_data)
-    logger.info(f"Subscription activated for user {user.id} until {expiry.isoformat()}")
+    db.activate_subscription(user.id, payload["plan"], days, payload["direction"])
+    db.log_event(user.id, "pay", {"plan": payload["plan"], "stars": payment.total_amount})
 
-    dir_key = {"ОГЭ": "oge", "ЕГЭ": "ege", "Английский": "eng"}.get(direction, "oge")
-    course_url = f"{MINI_APP_URL}?subscribed=1&dir={dir_key}"
-
+    left = db.days_left(user.id)
     await update.effective_message.reply_text(
-        "🎉 *Доступ Активирован!*\n\nОткрывай курс и начинай подготовку! Удачи на экзаменах! 🐱",
+        "Оплата получена. Доступ активирован!\n\n"
+        f"Тариф: {content.PLANS.get(payload['plan'], {}).get('label', payload['plan'])}\n"
+        f"Осталось: {left} дн.\n\n"
+        "Открывай приложение и продолжай обучение.",
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=course_url))],
-            [InlineKeyboardButton("📢 Канал с опросами", url=CHANNEL_LINK)],
+            [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
         ]),
-        parse_mode=ParseMode.MARKDOWN
     )
 
-async def status_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    if is_subscription_active(user.id):
-        sub = get_user_subscription(user.id)
-        days = days_until_expiry(user.id)
-        dir_key = {"ОГЭ": "oge", "ЕГЭ": "ege", "Английский": "eng"}.get(sub.get("direction", ""), "oge")
-        course_url = f"{MINI_APP_URL}?subscribed=1&dir={dir_key}"
-        await update.message.reply_text(
-            f"✅ *Подписка активна*\n\n"
-            f"📌 Курс: *{sub.get('direction', 'ОГЭ')}*\n"
-            f"⏳ Осталось: *{days} дн.*\n\n"
-            f"Открывай курс и продолжай подготовку!",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=course_url))],
-            ]),
-            parse_mode=ParseMode.MARKDOWN
-        )
-    else:
-        app_url = f"{MINI_APP_URL}?subscribed=0"
-        await update.message.reply_text(
-            "❌ *Подписка не активна*\n\n"
-            "Оформи подписку, чтобы получить доступ к полному курсу.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=app_url))],
-                [InlineKeyboardButton("📢 Бесплатный канал", url=CHANNEL_LINK)],
-            ]),
-            parse_mode=ParseMode.MARKDOWN
-        )
 
-async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "👋 *Помощь*\n\n"
-        "/start — Открыть курс\n"
-        "/status — Статус подписки\n"
-        "/help — Эта справка",
-        parse_mode=ParseMode.MARKDOWN
-    )
-
-async def post_init(application: Application):
-    await application.bot.set_my_commands([
-        BotCommand("start", "🏠 Открыть курс"),
-        BotCommand("status", "✅ Статус подписки"),
-        BotCommand("help", "❓ Помощь"),
-    ])
-    logger.info("Bot commands set")
-
-# ===================== HTTP SERVER (Mini App + API) =====================
-
-async def handle_mini_app(request):
-    """Serve the Mini App index.html."""
-    html_path = MINI_APP_DIR / "index.html"
-    if html_path.exists():
-        return web.Response(
-            text=html_path.read_text(encoding="utf-8"),
-            content_type="text/html; charset=utf-8"
-        )
-    return web.Response(text="Mini App not found", status=404)
-
-async def handle_check_subscription(request):
-    """API endpoint: check subscription status for a user."""
+async def web_app_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Fallback: Mini App sent data via tg.sendData (e.g. old clients)."""
     try:
-        body = await request.json()
-        init_data = body.get("initData", "")
+        data = json.loads(update.effective_message.web_app_data.data)
+    except Exception:
+        return
+    if data.get("action") == "pay":
+        user_id = update.effective_user.id
+        plan = data.get("plan", "month")
+        direction = data.get("direction", "oge")
+        url = await _make_invoice_link(context.application, plan, direction, user_id)
+        if url:
+            await update.effective_message.reply_text(
+                "Счёт готов. Нажми кнопку, чтобы оплатить.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("Оплатить", url=url)],
+                ]),
+            )
 
-        # Parse user_id from initData (simplified — in production verify with bot token)
-        user_id = None
-        if init_data:
-            # initData is URL-encoded; extract user field
-            import urllib.parse
-            params = urllib.parse.parse_qs(init_data)
-            user_str = params.get("user", [None])[0]
-            if user_str:
-                try:
-                    user_data = json.loads(urllib.parse.unquote(user_str))
-                    user_id = user_data.get("id")
-                except (json.JSONDecodeError, AttributeError):
-                    pass
 
-        if not user_id:
-            return web.json_response({"error": "no_user"}, status=400)
+# ============================ HTTP SERVER ============================
 
-        user_id = int(user_id)
-        is_subscriber = is_subscription_active(user_id)
-        sub = get_user_subscription(user_id)
+def json_response(data, status=200):
+    return web.json_response(data, status=status, dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
-        return web.json_response({
-            "user_id": user_id,
-            "is_subscriber": is_subscriber,
-            "subscription": {
-                "direction": sub.get("direction", "") if sub else "",
-                "expires_at": sub.get("expires_at", "") if sub else "",
-                "days_left": days_until_expiry(user_id) if sub else 0,
-            } if is_subscriber and sub else None,
-        })
 
-    except Exception as e:
-        logger.error(f"Check subscription error: {e}")
-        return web.json_response({"error": str(e)}, status=500)
+async def h_index(request):
+    path = WEBAPP_DIR / "index.html"
+    if not path.exists():
+        return web.Response(text="Mini App not built", status=404)
+    return web.Response(text=path.read_text(encoding="utf-8"), content_type="text/html", charset="utf-8")
 
-async def handle_test_grant(request):
-    """Test endpoint: grant 1-day free access."""
+
+async def _read_init_user(request):
     body = await request.json()
-    user_id = body.get("user_id")
-    direction = body.get("direction", "ОГЭ")
-    if not user_id:
-        return web.json_response({"error": "no_user_id"}, status=400)
+    init_data = body.get("initData") or request.headers.get("X-Init-Data", "")
+    user = verify_init_data(init_data)
+    if not user:
+        return None, json_response({"error": "invalid_init_data"}, 401)
+    return get_user_from_request(user), None
 
-    now = datetime.now()
-    expiry = now + timedelta(days=TEST_DAYS)
-    sub_data = {
-        "user_id": user_id, "username": "", "full_name": "",
-        "direction": direction, "active": True,
-        "started_at": now.isoformat(), "expires_at": expiry.isoformat(),
-        "telegram_payment_charge_id": "test", "provider_payment_charge_id": "test",
-        "total_amount": 0, "currency": "TEST", "is_test": True, "renewals": 0,
-    }
-    set_user_subscription(user_id, sub_data)
-    return web.json_response({"ok": True, "expires_at": expiry.isoformat()})
 
-async def init_http_server(bot_app):
-    """Initialize and return aiohttp server."""
-    app = web.Application()
+async def h_api_profile(request):
+    user, err = await _read_init_user(request)
+    if err:
+        return err
+    uid = int(user["id"])
 
-    # Mini App frontend
-    app.router.add_get("/", handle_mini_app)
-    app.router.add_get("/mini-app", handle_mini_app)
+    sub = db.get_subscription(uid)
+    subscribed = db.is_subscribed(uid)
+    sub_info = None
+    if subscribed and sub:
+        sub_info = {
+            "plan": sub["plan"],
+            "days_left": db.days_left(uid),
+            "expires_at": sub["expires_at"],
+        }
 
-    # API endpoints
-    app.router.add_post("/api/check-subscription", handle_check_subscription)
-    app.router.add_post("/api/test-grant", handle_test_grant)
+    directions = {}
+    for key, d in content.DIRECTIONS.items():
+        prof = db.get_profile(uid, key)
+        done = db.get_completed_lessons(uid, key)
+        directions[key] = {
+            "name": d["name"],
+            "icon": d["icon"],
+            "subject": d["subject"],
+            "total": len(d["lessons"]),
+            "completed": len(done),
+            "completed_ids": done,
+            "xp": prof["xp"],
+            "streak": prof["streak"],
+            "xp_next_level": (prof["xp"] // 100 + 1) * 100,
+        }
+
+    return json_response({
+        "user": {
+            "id": uid,
+            "name": user.get("first_name", ""),
+            "username": user.get("username", ""),
+        },
+        "subscribed": subscribed,
+        "subscription": sub_info,
+        "test_mode": TEST_MODE,
+        "plans": {
+            k: {"stars": v["stars"], "days": v["days"], "label": v["label"], "note": v["note"]}
+            for k, v in content.PLANS.items()
+        },
+        "directions": directions,
+        "channel": CHANNEL_LINK,
+        "bot_username": BOT_USERNAME,
+    })
+
+
+async def h_api_lesson(request):
+    user, err = await _read_init_user(request)
+    if err:
+        return err
+    uid = int(user["id"])
+    body = await request.json()
+    direction = body.get("direction", "oge")
+    index = int(body.get("index", 0))
+
+    d = content.DIRECTIONS.get(direction)
+    if not d or not (0 <= index < len(d["lessons"])):
+        return json_response({"error": "lesson_not_found"}, 404)
+
+    lesson = d["lessons"][index]
+    free_limit = content.FREE_LESSONS
+    locked = (not db.is_subscribed(uid)) and index >= free_limit
+
+    # Do NOT send answers to the client — they are checked server-side.
+    quiz_public = [
+        {"q": q["q"], "options": q["options"]}
+        for q in lesson["quiz"]
+    ]
+
+    # A fresh attempt starts now.
+    db.reset_quiz(uid, lesson["id"])
+
+    return json_response({
+        "lesson": {
+            "id": lesson["id"],
+            "index": index,
+            "title": lesson["title"],
+            "cards": lesson["cards"],
+            "quiz": quiz_public,
+        },
+        "locked": locked,
+    })
+
+
+async def h_api_answer(request):
+    user, err = await _read_init_user(request)
+    if err:
+        return err
+    uid = int(user["id"])
+    body = await request.json()
+    direction = body.get("direction", "oge")
+    index = int(body.get("index", 0))
+    q_index = int(body.get("q_index", 0))
+    picked = int(body.get("picked", -1))
+
+    d = content.DIRECTIONS.get(direction)
+    if not d or not (0 <= index < len(d["lessons"])):
+        return json_response({"error": "lesson_not_found"}, 404)
+    if not db.is_subscribed(uid) and index >= content.FREE_LESSONS:
+        return json_response({"error": "subscription_required"}, 402)
+
+    lesson = d["lessons"][index]
+    if not (0 <= q_index < len(lesson["quiz"])):
+        return json_response({"error": "bad_question"}, 400)
+
+    q = lesson["quiz"][q_index]
+    correct = picked == q["answer"]
+    db.save_answer(uid, lesson["id"], q_index, correct)
+
+    return json_response({
+        "correct": correct,
+        "answer": q["answer"],
+        "explain": q["explain"],
+    })
+
+
+async def h_api_complete(request):
+    user, err = await _read_init_user(request)
+    if err:
+        return err
+    uid = int(user["id"])
+    body = await request.json()
+    direction = body.get("direction", "oge")
+    index = int(body.get("index", 0))
+
+    d = content.DIRECTIONS.get(direction)
+    if not d or not (0 <= index < len(d["lessons"])):
+        return json_response({"error": "lesson_not_found"}, 404)
+
+    if not db.is_subscribed(uid) and index >= content.FREE_LESSONS:
+        return json_response({"error": "subscription_required"}, 402)
+
+    lesson = d["lessons"][index]
+    total = len(lesson["quiz"])
+    # Score is computed from server-side validated answers, never trusted from the client.
+    score = db.get_quiz_score(uid, lesson["id"])
+    result = db.complete_lesson(uid, direction, lesson["id"], score, total)
+    return json_response({"ok": True, "score": score, "total": total, **result})
+
+
+async def h_api_create_invoice(request):
+    user, err = await _read_init_user(request)
+    if err:
+        return err
+    uid = int(user["id"])
+    body = await request.json()
+    plan = body.get("plan", "month")
+    direction = body.get("direction", "oge")
+    if plan not in content.PLANS:
+        return json_response({"error": "bad_plan"}, 400)
+
+    db.log_event(uid, "paywall_view", {"plan": plan, "direction": direction})
+
+    if TEST_MODE:
+        # Test mode: grant access without a real payment so the whole flow can be checked.
+        days = content.PLANS[plan]["days"]
+        db.activate_subscription(uid, plan, days, direction, is_test=True)
+        db.log_event(uid, "pay", {"plan": plan, "test": True})
+        return json_response({"test": True, "ok": True, "days": days})
+
+    try:
+        url = await _make_invoice_link(request.app["tg_app"], plan, direction, uid)
+    except Exception as e:
+        logger.exception("create invoice failed")
+        return json_response({"error": str(e)}, 500)
+    if not url:
+        return json_response({"error": "invoice_failed"}, 500)
+    return json_response({"url": url})
+
+
+async def h_health(request):
+    return json_response({"ok": True, "time": db.now_iso()})
+
+
+async def h_webhook(request):
+    application: Application = request.app["tg_app"]
+    try:
+        data = await request.json()
+    except Exception:
+        return web.Response(text="bad json", status=400)
+    update = Update.de_json(data, application.bot)
+    await application.update_queue.put(update)
+    return web.Response(text="ok")
+
+
+def build_web_app(application: Application) -> web.Application:
+    app = web.Application(client_max_size=1024 * 1024)
+    app["tg_app"] = application
+
+    app.router.add_get("/", h_index)
+    app.router.add_get("/app", h_index)
+    app.router.add_get("/health", h_health)
+    app.router.add_post("/api/profile", h_api_profile)
+    app.router.add_post("/api/lesson", h_api_lesson)
+    app.router.add_post("/api/answer", h_api_answer)
+    app.router.add_post("/api/complete", h_api_complete)
+    app.router.add_post("/api/create-invoice", h_api_create_invoice)
+
+    app.router.add_get("/offer", legal.offer)
+    app.router.add_get("/privacy", legal.privacy)
+
+    if WEBHOOK_URL:
+        app.router.add_post(f"/webhook/{WEBHOOK_SECRET}", h_webhook)
+
+    # static assets if any
+    if (WEBAPP_DIR / "assets").exists():
+        app.router.add_static("/assets/", WEBAPP_DIR / "assets")
 
     return app
 
-# ===================== MAIN =====================
 
-async def run_bot():
-    """Run the Telegram bot with polling mode (Mini App hosted on CDN)."""
+# ============================ REMINDERS ============================
+
+async def daily_reminder(context: ContextTypes.DEFAULT_TYPE):
+    """Remind active subscribers who have not studied today."""
+    today = datetime.now().date().isoformat()
+    sent = 0
+    for uid in db.customers_with_active_sub():
+        try:
+            profs = [db.get_profile(uid, d) for d in content.DIRECTIONS]
+            studied_today = any(p.get("last_lesson") == today for p in profs)
+            if studied_today:
+                continue
+            streak = max((p.get("streak") or 0) for p in profs) if profs else 0
+            await context.bot.send_message(
+                uid,
+                "Пора заниматься! Сегодняшний урок ждёт в приложении.\n"
+                + (f"Твоя серия: {streak} дн. Не теряй её." if streak else "Начни серию сегодня."),
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                ]),
+            )
+            sent += 1
+        except Exception as e:
+            logger.debug("reminder failed for %s: %s", uid, e)
+        if sent >= 200:
+            break
+    logger.info("daily reminder sent to %s users", sent)
+
+
+async def post_init(application: Application):
+    await application.bot.set_my_commands([
+        BotCommand("start", "Открыть приложение"),
+        BotCommand("status", "Статус подписки"),
+        BotCommand("paysupport", "Поддержка по оплате"),
+        BotCommand("help", "Помощь"),
+    ])
+    # Daily reminder at 19:00 local time
+    try:
+        application.job_queue.run_daily(daily_reminder, time=datetime.strptime("19:00", "%H:%M").time())
+    except Exception as e:
+        logger.warning("job queue unavailable: %s", e)
+
+
+# ============================ MAIN ============================
+
+async def main_async():
     if not BOT_TOKEN:
-        logger.error("BOT_TOKEN is not set!")
-        return
+        raise SystemExit("BOT_TOKEN is required")
 
-    builder = Application.builder().token(BOT_TOKEN)
-    builder.post_init(post_init)
-    bot = builder.build()
+    db.init_db()
 
-    bot.add_handler(CommandHandler("start", start))
-    bot.add_handler(CommandHandler("status", status_cmd))
-    bot.add_handler(CommandHandler("help", help_cmd))
-    bot.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, web_app_data_handler))
-    bot.add_handler(PreCheckoutQueryHandler(pre_checkout))
-    bot.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
+    application = ApplicationBuilder().token(BOT_TOKEN).post_init(post_init).build()
 
-    logger.info("Starting bot in polling mode")
-    await bot.initialize()
-    await bot.start()
-    await bot.updater.start_polling(allowed_updates=["message", "callback_query", "pre_checkout_query"])
-    logger.info("Bot is running!")
+    application.add_handler(CommandHandler("start", cmd_start))
+    application.add_handler(CommandHandler("status", cmd_status))
+    application.add_handler(CommandHandler("paysupport", cmd_paysupport))
+    application.add_handler(CommandHandler("help", cmd_help))
+    application.add_handler(CommandHandler(["stats", "admin_stats"], cmd_stats))
+    application.add_handler(CommandHandler("grant", cmd_grant))
+    application.add_handler(CommandHandler("refund", cmd_refund))
+    application.add_handler(PreCheckoutQueryHandler(pre_checkout))
+    application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
+    application.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, web_app_data))
 
-    # Keep running
+    web_app = build_web_app(application)
+    runner = web.AppRunner(web_app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", PORT)
+    await site.start()
+    logger.info("HTTP server on 0.0.0.0:%s", PORT)
+
+    await application.initialize()
+    await application.start()
+
+    if WEBHOOK_URL:
+        await application.bot.set_webhook(
+            url=f"{WEBHOOK_URL}/webhook/{WEBHOOK_SECRET}",
+            allowed_updates=["message", "callback_query", "pre_checkout_query"],
+            drop_pending_updates=True,
+        )
+        logger.info("Webhook set to %s/webhook/%s", WEBHOOK_URL, WEBHOOK_SECRET)
+    else:
+        await application.updater.start_polling(allowed_updates=["message", "callback_query", "pre_checkout_query"])
+        logger.info("Polling started")
+
+    logger.info("Mini App URL: %s", MINI_APP_URL)
+    logger.info("TEST_MODE=%s", TEST_MODE)
+
     try:
         await asyncio.Event().wait()
     finally:
-        await bot.stop()
+        if application.updater and application.updater.running:
+            await application.updater.stop()
+        await application.stop()
+        await application.shutdown()
+        await runner.cleanup()
+
 
 def main():
-    if TEST_MODE:
-        logger.info("=" * 50)
-        logger.info("🔴 TEST MODE — free 1-day access enabled")
-        logger.info("=" * 50)
-    else:
-        logger.info("💰 PRODUCTION MODE — Telegram Stars payments active")
-    logger.info(f"Mini App URL: {MINI_APP_URL}")
-    logger.info(f"Channel: {CHANNEL_LINK}")
+    try:
+        asyncio.run(main_async())
+    except KeyboardInterrupt:
+        pass
 
-    asyncio.run(run_bot())
 
 if __name__ == "__main__":
     main()
