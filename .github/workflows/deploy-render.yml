@@ -79,3 +79,5 @@ jobs:
           curl -fsS "${H[@]}" -X POST "$API/services/$SVC/deploys" -d '{"clearCache":"do_not_clear"}' | jq '{id:.id,status:.status}' || true
 
           echo "### Готово. Открой $URL" >> "$GITHUB_STEP_SUMMARY"
+
+# trigger: 2026-12-13T12:09:18.0933365+03:00
