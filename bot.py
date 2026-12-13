@@ -59,7 +59,9 @@ ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "5550135165").split(","
 
 # Mini App is served by this same server.
 # In production set MINI_APP_URL to the public HTTPS URL of this service.
-MINI_APP_URL = os.environ.get("MINI_APP_URL", WEBHOOK_URL or f"http://localhost:{PORT}").rstrip("/")
+MINI_APP_URL = os.environ.get("MINI_APP_URL", WEBHOOK_URL or f"http://localhost:{PORT}")
+if not MINI_APP_URL.endswith("/"):
+    MINI_APP_URL += "/"
 
 TEST_MODE = os.environ.get("TEST_MODE", "").lower() in ("true", "1", "yes", "y")
 
