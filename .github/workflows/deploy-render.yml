@@ -81,3 +81,5 @@ jobs:
           echo "### Готово. Открой $URL" >> "$GITHUB_STEP_SUMMARY"
 
 # trigger: 2026-12-13T12:09:18.0933365+03:00
+
+# retry 13:06:25
