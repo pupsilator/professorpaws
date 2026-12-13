@@ -1,0 +1,81 @@
+name: Deploy to Render
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/deploy-render.yml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secret
+        run: |
+          if [ -z "${{ secrets.RENDER_API_KEY }}" ]; then
+            echo "::error::Секрет RENDER_API_KEY не задан. Добавь его в Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "Секрет найден."
+
+      - name: Create or update Render service
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHANNEL_LINK: https://t.me/professorkitten
+          BOT_USERNAME: profpaws_bot
+          ADMIN_IDS: "5550135165"
+        run: |
+          set -euo pipefail
+          API="https://api.render.com/v1"
+          H=(-H "Authorization: Bearer $RENDER_API_KEY" -H "Content-Type: application/json")
+
+          echo "== owners =="
+          OWNER=$(curl -fsS "${H[@]}" "$API/owners" | jq -r '.[0].owner.id')
+          echo "owner: $OWNER"
+
+          echo "== existing services =="
+          SVC=$(curl -fsS "${H[@]}" "$API/services?limit=100" | jq -r '.[] | select(.service.name=="professor-paws") | .service.id' | head -n1 || true)
+          echo "service id: ${SVC:-none}"
+
+          if [ -z "${SVC:-}" ]; then
+            echo "== creating service =="
+            BODY=$(jq -n \
+              --arg owner "$OWNER" \
+              --arg repo "https://github.com/pupsilator/professorpaws" \
+              '{type:"web_service",name:"professor-paws",ownerId:$owner,repo:$repo,branch:"master",autoDeploy:"yes",
+                serviceDetails:{plan:"free",region:"frankfurt",env:"python",
+                  envSpecificDetails:{buildCommand:"pip install -r requirements.txt",startCommand:"python bot.py"}}}')
+            RESP=$(curl -fsS "${H[@]}" -X POST "$API/services" -d "$BODY")
+            echo "$RESP" | jq .
+            SVC=$(echo "$RESP" | jq -r '.service.id')
+            URL=$(echo "$RESP" | jq -r '.service.serviceDetails.url')
+          else
+            echo "== service exists, reading url =="
+            URL=$(curl -fsS "${H[@]}" "$API/services/$SVC" | jq -r '.serviceDetails.url')
+          fi
+
+          echo "SERVICE_URL=$URL"
+          echo "### Render service: $URL (id: $SVC)" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -n "${BOT_TOKEN:-}" ]; then
+            echo "== setting env vars =="
+            ENVVARS=$(jq -n \
+              --arg bot "$BOT_TOKEN" --arg ch "$CHANNEL_LINK" --arg bn "$BOT_USERNAME" \
+              --arg adm "$ADMIN_IDS" --arg url "$URL" \
+              '[{key:"BOT_TOKEN",value:$bot},
+                {key:"CHANNEL_LINK",value:$ch},
+                {key:"BOT_USERNAME",value:$bn},
+                {key:"ADMIN_IDS",value:$adm},
+                {key:"WEBHOOK_URL",value:$url},
+                {key:"MINI_APP_URL",value:($url + "/")},
+                {key:"TEST_MODE",value:"true"}]')
+            curl -fsS "${H[@]}" -X PUT "$API/services/$SVC/env-vars" -d "$ENVVARS" | jq -r '.[] | .envVar.key' || true
+          else
+            echo "BOT_TOKEN secret not set — set env vars manually in Render dashboard."
+          fi
+
+          echo "== triggering deploy =="
+          curl -fsS "${H[@]}" -X POST "$API/services/$SVC/deploys" -d '{"clearCache":"do_not_clear"}' | jq '{id:.id,status:.status}' || true
+
+          echo "### Готово. Открой $URL" >> "$GITHUB_STEP_SUMMARY"
