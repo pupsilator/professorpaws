@@ -19,3 +19,6 @@ Thumbs.db
 # local checks
 _check*.js
 _local_test.js
+
+# local launcher with token
+run_bot.bat
