@@ -104,6 +104,17 @@
   .opt.dim{opacity:.5}
   .explain{background:rgba(99,102,241,.08);border:1px solid var(--line);border-radius:12px;padding:12px 14px;
            font-size:13px;line-height:1.5;color:#CBD5E1;margin-bottom:12px}
+  .code-area{width:100%;min-height:150px;background:#0b1226;color:#E2E8F0;border:1.5px solid var(--line);
+             border-radius:12px;padding:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+             font-size:13px;line-height:1.5;resize:vertical;margin-bottom:10px;outline:none;tab-size:4}
+  .code-area:focus{border-color:var(--accent)}
+  .code-out{background:#0b1226;border:1px solid var(--line);border-radius:12px;padding:12px;
+            font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;white-space:pre-wrap;
+            color:#CBD5E1;margin-bottom:10px;max-height:240px;overflow:auto}
+  .code-out.ok{border-color:var(--ok)}
+  .code-out.err{border-color:#EF4444}
+  .hintline{font-size:12px;color:var(--muted);background:rgba(99,102,241,.08);border:1px solid var(--line);
+            border-radius:10px;padding:9px 12px;margin-bottom:10px}
 
   /* result */
   .result{text-align:center;padding:18px 0 6px}
@@ -245,7 +256,7 @@ let state = { profile: null, screen: "loading", direction: "oge", lesson: null,
               cardIndex: 0, quizIndex: 0, correct: 0, answers: [], paywallReason: "",
               localMode: false, content: null };
 
-const DIR_ORDER = ["oge", "ege", "eng"];
+const DIR_ORDER = ["oge", "ege", "eng", "python", "rust", "cpp"];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -331,9 +342,28 @@ function localApi(path, body){
     lsSet("pp_ans_"+lesson.id, []);
     return {status:200, data:{
       lesson:{id:lesson.id, index, title:lesson.title, cards:lesson.cards,
-              quiz:lesson.quiz.map(q=>({q:q.q, options:q.options}))},
+              quiz:lesson.quiz.map(q=>({q:q.q, options:q.options})),
+              code:(lesson.code||[]).map(t=>({prompt:t.prompt, starter:t.starter, hint:t.hint||""}))},
+      lang:d.lang||"",
       locked
     }};
+  }
+
+  if(path === "run-code"){
+    const d = c.DIRECTIONS[body.direction];
+    const lesson = d.lessons[body.index|0];
+    const task = (lesson.code||[])[body.task_index|0];
+    if(!task) return {status:404, data:{error:"no_task"}};
+    const code = String(body.code||"");
+    const checks = task.checks || {};
+    for(const token of (checks.required||[])){
+      if(!code.includes(token)) return {status:200, data:{ok:false, error:"В коде нет обязательного элемента: "+token, runner:"static"}};
+    }
+    for(const token of (checks.forbidden||[])){
+      if(code.includes(token)) return {status:200, data:{ok:false, error:"В коде не должно быть: "+token, runner:"static"}};
+    }
+    return {status:200, data:{ok:null, runner:"static",
+      note:"Демо-режим проверяет структуру кода. Полная проверка с запуском — в боте.\nОжидаемый вывод:\n"+String(task.expected_output||"").replace(/\n/g,"\\n")}};
   }
 
   if(path === "answer"){
@@ -495,6 +525,7 @@ async function openLesson(index){
 
   state.lesson = data.lesson;
   state.lessonIndex = index;
+  state.lang = data.lang || "";
   state.cardIndex = 0;
   state.quizIndex = 0;
   state.correct = 0;
@@ -570,10 +601,59 @@ function renderQuiz(){
       haptic(isCorrect ? "light" : "rigid");
       $("q-next").onclick = () => {
         if(state.quizIndex < state.quiz.length-1){ state.quizIndex++; renderQuiz(); }
-        else finishLesson();
+        else afterQuiz();
       };
     };
   });
+}
+
+function afterQuiz(){
+  const tasks = state.lesson && state.lesson.code;
+  if(tasks && tasks.length){ state.codeIndex = 0; renderCodeTask(0); }
+  else finishLesson();
+}
+
+function renderCodeTask(i){
+  const tasks = state.lesson.code;
+  const t = tasks[i];
+  const langLabel = (state.lang || "").toUpperCase();
+  renderDots(tasks.length, i);
+  $("lesson-body").innerHTML = `
+    <div class="qnum">Практика ${i+1} из ${tasks.length}${langLabel ? " · " + langLabel : ""}</div>
+    <div class="qtext" style="font-size:15px;margin-bottom:10px">${esc(t.prompt)}</div>
+    <textarea id="code-area" class="code-area" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(t.starter)}</textarea>
+    ${t.hint ? `<div class="hintline">💡 ${esc(t.hint)}</div>` : ""}
+    <button class="btn btn-p" id="code-check">Проверить код</button>
+    <div id="code-result"></div>
+    <button class="btn btn-s hidden" id="code-next">${i === tasks.length-1 ? "Завершить" : "Следующая задача"}</button>
+    <button class="btn btn-g" id="code-skip">Пропустить задачу</button>`;
+  $("code-check").onclick = async () => {
+    const code = $("code-area").value;
+    $("code-result").innerHTML = `<div class="code-out">Проверяем…</div>`;
+    const {status, data} = await api("run-code", {
+      direction: state.direction, index: state.lessonIndex, task_index: i, code
+    });
+    if(status !== 200){
+      $("code-result").innerHTML = `<div class="code-out err">Не удалось проверить код (${status}).</div>`;
+      return;
+    }
+    let cls = "err", title = "Есть ошибка", body = "";
+    if(data.ok === true){ cls = "ok"; title = "Верно!"; haptic("light"); $("code-next").classList.remove("hidden"); }
+    if(data.ok === null || data.runner === "static"){ cls = ""; title = "Проверено (демо)"; $("code-next").classList.remove("hidden"); }
+    if(data.error) body += esc(data.error) + "\\n";
+    if(data.note) body += esc(data.note) + "\\n";
+    if(data.output && data.ok === true) body += "Вывод:\\n" + esc(data.output);
+    $("code-result").innerHTML = `<div class="code-out ${cls}"><b>${title}</b>${body ? "\\n" + body : ""}</div>`;
+    if(data.ok === false && data.error) haptic("rigid");
+  };
+  $("code-next").onclick = () => {
+    if(i < tasks.length-1){ renderCodeTask(i+1); }
+    else finishLesson();
+  };
+  $("code-skip").onclick = () => {
+    if(i < tasks.length-1){ renderCodeTask(i+1); }
+    else finishLesson();
+  };
 }
 
 async function finishLesson(){

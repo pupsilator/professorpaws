@@ -46,6 +46,8 @@ from telegram.ext import (
 import content
 import db
 import legal
+import dashboard
+import code_runner
 
 # ============================ CONFIG ============================
 
@@ -56,6 +58,7 @@ WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "").rstrip("/")
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "profpaws-webhook")
 CHANNEL_LINK = os.environ.get("CHANNEL_LINK", "https://t.me/professorkitten")
 ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "5550135165").split(",") if x.strip()}
+ADMIN_KEY = os.environ.get("ADMIN_KEY", "profpaws-admin")
 
 # Mini App is served by this same server.
 # In production set MINI_APP_URL to the public HTTPS URL of this service.
@@ -456,6 +459,12 @@ async def h_api_lesson(request):
         for q in lesson["quiz"]
     ]
 
+    # Code tasks: send prompt/starter/hint, never the expected output.
+    code_public = [
+        {"prompt": t.get("prompt", ""), "starter": t.get("starter", ""), "hint": t.get("hint", "")}
+        for t in lesson.get("code", [])
+    ]
+
     # A fresh attempt starts now.
     db.reset_quiz(uid, lesson["id"])
 
@@ -466,7 +475,9 @@ async def h_api_lesson(request):
             "title": lesson["title"],
             "cards": lesson["cards"],
             "quiz": quiz_public,
+            "code": code_public,
         },
+        "lang": d.get("lang", ""),
         "locked": locked,
     })
 
@@ -501,6 +512,37 @@ async def h_api_answer(request):
         "answer": q["answer"],
         "explain": q["explain"],
     })
+
+
+async def h_api_run_code(request):
+    """Check a code task: run it when possible, return output/errors."""
+    user, err = await _read_init_user(request)
+    if err:
+        return err
+    uid = int(user["id"])
+    body = await request.json()
+    direction = body.get("direction", "python")
+    index = int(body.get("index", 0))
+    task_index = int(body.get("task_index", 0))
+    code = str(body.get("code", ""))[:8000]
+
+    d = content.DIRECTIONS.get(direction)
+    if not d or not (0 <= index < len(d["lessons"])):
+        return json_response({"error": "lesson_not_found"}, 404)
+    if not db.is_subscribed(uid) and index >= content.FREE_LESSONS:
+        return json_response({"error": "subscription_required"}, 402)
+
+    lesson = d["lessons"][index]
+    tasks = lesson.get("code") or []
+    if not (0 <= task_index < len(tasks)):
+        return json_response({"error": "task_not_found"}, 404)
+
+    task = tasks[task_index]
+    lang = d.get("lang", "python")
+    result = code_runner.run(lang, code, task.get("expected_output", ""), task.get("checks"))
+    db.log_event(uid, "code", {"direction": direction, "index": index,
+                               "task": task_index, "ok": bool(result.get("ok"))})
+    return json_response(result)
 
 
 async def h_api_complete(request):
@@ -557,6 +599,12 @@ async def h_api_create_invoice(request):
     return json_response({"url": url})
 
 
+async def h_admin_progress(request):
+    if request.query.get("key") != ADMIN_KEY:
+        return web.Response(text="forbidden", status=403)
+    return web.Response(text=dashboard.render_html(), content_type="text/html", charset="utf-8")
+
+
 async def h_health(request):
     return json_response({"ok": True, "time": db.now_iso()})
 
@@ -582,11 +630,13 @@ def build_web_app(application: Application) -> web.Application:
     app.router.add_post("/api/profile", h_api_profile)
     app.router.add_post("/api/lesson", h_api_lesson)
     app.router.add_post("/api/answer", h_api_answer)
+    app.router.add_post("/api/run-code", h_api_run_code)
     app.router.add_post("/api/complete", h_api_complete)
     app.router.add_post("/api/create-invoice", h_api_create_invoice)
 
     app.router.add_get("/offer", legal.offer)
     app.router.add_get("/privacy", legal.privacy)
+    app.router.add_get("/admin/progress", h_admin_progress)
 
     if WEBHOOK_URL:
         app.router.add_post(f"/webhook/{WEBHOOK_SECRET}", h_webhook)
@@ -634,6 +684,14 @@ async def post_init(application: Application):
         BotCommand("paysupport", "Поддержка по оплате"),
         BotCommand("help", "Помощь"),
     ])
+    # Default menu button for ALL users (fixes stale serveo URLs cached earlier).
+    try:
+        await application.bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(text="Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))
+        )
+        logger.info("Default menu button set to %s", MINI_APP_URL)
+    except Exception as e:
+        logger.warning("default menu button failed: %s", e)
     # Daily reminder at 19:00 local time
     try:
         application.job_queue.run_daily(daily_reminder, time=datetime.strptime("19:00", "%H:%M").time())

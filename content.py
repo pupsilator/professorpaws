@@ -696,6 +696,61 @@ PLANS = {
     "month": {"stars": 45, "days": 30, "label": "Месяц", "note": "Выгодно"},
 }
 
+# Programming courses are merged in as additional directions.
+try:
+    from content_prog import PROG_DIRECTIONS
+
+    DIRECTIONS.update(PROG_DIRECTIONS)
+except Exception:  # pragma: no cover - optional module
+    pass
+
+
+def _merge_lessons(key: str, extra: list):
+    """Append lessons without duplicating ids."""
+    if not extra:
+        return
+    base = DIRECTIONS.get(key, {}).get("lessons")
+    if base is None:
+        return
+    seen = {l["id"] for l in base}
+    for lesson in extra:
+        if lesson.get("id") not in seen:
+            base.append(lesson)
+            seen.add(lesson["id"])
+
+
+def _load_extra():
+    import importlib
+
+    # Exam directions: extend the built-in lessons.
+    for module_name, var_name, key in [
+        ("content_oge", "OGE_LESSONS", "oge"),
+        ("content_ege", "EGE_LESSONS", "ege"),
+        ("content_eng", "ENG_LESSONS", "eng"),
+    ]:
+        try:
+            mod = importlib.import_module(module_name)
+            _merge_lessons(key, getattr(mod, var_name))
+        except Exception:
+            pass
+
+    # Programming: use the generated course if present.
+    for module_name, var_name, key in [
+        ("content_python", "PYTHON_LESSONS", "python"),
+        ("content_rust", "RUST_LESSONS", "rust"),
+        ("content_cpp", "CPP_LESSONS", "cpp"),
+    ]:
+        try:
+            mod = importlib.import_module(module_name)
+            lessons = getattr(mod, var_name)
+            if lessons and key in DIRECTIONS:
+                DIRECTIONS[key]["lessons"] = lessons
+        except Exception:
+            pass
+
+
+_load_extra()
+
 
 def get_lesson(direction: str, lesson_index: int) -> dict | None:
     d = DIRECTIONS.get(direction)
