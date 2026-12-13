@@ -34,7 +34,7 @@ function assert(cond, msg) { if (!cond) { console.error('FAIL:', msg); process.e
 // 1. profile, not subscribed
 let p = localProfile();
 assert(p.subscribed === false, 'fresh profile not subscribed');
-assert(p.directions.oge.total === 5, 'oge has 5 lessons');
+assert(p.directions.oge.total === 30, 'oge has 30 lessons');
 assert(p.directions.oge.completed === 0, 'nothing completed yet');
 
 // 2. free lesson 0 unlocked, lesson 1 locked
@@ -80,8 +80,11 @@ console.log('\\nLOCAL MODE TESTS PASSED');
 """
 
 open("_local_test.js", "w", encoding="utf-8").write(test)
-node = r"C:\Users\Даниил\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe"
+import os
+node = os.path.join(os.environ["USERPROFILE"], ".dsh", "dsh-runtimes", "dsh-primary-runtime",
+                    "dependencies", "node", "bin", "node.exe")
 res = subprocess.run([node, "_local_test.js"], capture_output=True, text=True, encoding="utf-8", errors="replace")
 print(res.stdout)
 print(res.stderr)
 sys.exit(res.returncode)
+
