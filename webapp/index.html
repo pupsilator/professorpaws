@@ -683,6 +683,15 @@ async function finishLesson(){
 function openPaywall(){
   show("paywall");
   $("pay-back").onclick = () => { openHome(); };
+  if(state.localMode){
+    const hint = document.createElement("div");
+    hint.className = "badge b-warn";
+    hint.style.display = "block";
+    hint.style.textAlign = "center";
+    hint.textContent = "Ранний доступ: бесплатно";
+    const anchor = $("plans");
+    anchor.parentNode.insertBefore(hint, anchor);
+  }
   const plans = state.profile.plans;
   const order = ["month","week"];
   $("plans").innerHTML = order.map(k=>{
@@ -710,7 +719,7 @@ async function startPayment(plan){
   const {status, data} = await api("create-invoice", {plan, direction: state.direction});
   if(status!==200){ toast("Не удалось создать счёт"); return; }
   if(data.test){
-    toast("Тестовый режим: доступ выдан");
+    toast("Ранний доступ: бесплатно 🎉");
     await loadProfile();
     setTimeout(()=>{ openHome(); }, 700);
     return;
