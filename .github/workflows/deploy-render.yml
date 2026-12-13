@@ -10,8 +10,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY || 'rnd_fpaEmujwTVxqa0DktLmxHkQ3ZTSE' }}
-      BOT_TOKEN: ${{ secrets.BOT_TOKEN || '9122007853:AAGG73OTQ3Omt8DfZQNNxniNa0H-9ZkHwwU' }}
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
       CHANNEL_LINK: https://t.me/professorkitten
       BOT_USERNAME: profpaws_bot
       ADMIN_IDS: "5550135165"

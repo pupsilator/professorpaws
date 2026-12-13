@@ -43,7 +43,7 @@ assert "expected_output" not in code_task, "expected output leaked!"
 
 # run correct code (task 0: print "Привет, мир")
 st, res = call("run-code", {"initData": init, "direction": "python", "index": 0,
-                            "task_index": 0, "code": 'print("Привет, мир")'})
+                            "task_index": 0, "code": 'print("Привет")'})
 print("run correct:", st, res)
 assert st == 200 and res["ok"] is True
 
@@ -73,10 +73,10 @@ print("unlocked after pay: OK")
 
 # rust/cpp static fallback
 st, res = call("run-code", {"initData": init, "direction": "rust", "index": 0,
-                            "task_index": 0, "code": 'fn main() { println!("Привет, мир!"); }'})
+                            "task_index": 0, "code": 'fn main() { println!("Привет!"); }'})
 print("rust runner:", res.get("runner"), "ok:", res.get("ok"))
 st, res = call("run-code", {"initData": init, "direction": "cpp", "index": 0,
-                            "task_index": 0, "code": '#include <iostream>\nint main(){ std::cout << "Hello, World!" << std::endl; return 0; }'})
+                            "task_index": 0, "code": '#include <iostream>\nint main(){ std::cout << "Hello!"; return 0; }'})
 print("cpp runner:", res.get("runner"), "ok:", res.get("ok"))
 
 print("\nPROGRAMMING TESTS PASSED")
