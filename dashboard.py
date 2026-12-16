@@ -1,10 +1,16 @@
-"""HTML dashboard: all clients, their progress, subscriptions and payments."""
+"""HTML dashboard: all clients, funnel metrics by source, retention, subscriptions and payments."""
 from datetime import datetime
 
 from db import db, now_iso
 
-DIR_NAMES = {"oge": "ОГЭ", "ege": "ЕГЭ", "eng": "Английский",
-             "python": "Python", "rust": "Rust", "cpp": "C++"}
+DIR_NAMES = {
+    "oge": "ОГЭ",
+    "ege": "ЕГЭ",
+    "eng": "English",
+    "python": "Python",
+    "rust": "Rust",
+    "cpp": "C++",
+}
 
 
 def collect():
@@ -40,7 +46,7 @@ def collect():
             try:
                 exp = datetime.fromisoformat(sub["expires_at"])
                 active = exp > datetime.now()
-                days = max(0, int((exp - datetime.now()).total_seconds() // 86400))
+                days = max(0, int(-(-(exp - datetime.now()).total_seconds() // 86400)))
             except (ValueError, KeyError):
                 pass
         rows.append({
@@ -64,74 +70,135 @@ def _e(s):
     return (str(s) if s is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _pct(part: int, whole: int) -> str:
+    return f"{round(part / whole * 100)}%" if whole else "0%"
+
+
 def render_html() -> str:
     rows = collect()
     total = len(rows)
+    onboarded = sum(1 for r in rows if r["events"].get("onboarding_done", 0) > 0 or r["profiles"])
+    aha_users = sum(1 for r in rows if r["events"].get("aha", 0) > 0)
+    paywall_users = sum(1 for r in rows if r["events"].get("paywall_view", 0) > 0)
+    paying_or_test = sum(1 for r in rows if r["events"].get("pay", 0) > 0 or r["pay"]["count"] > 0)
+    real_paying = sum(1 for r in rows if r["pay"]["count"] > 0)
+    returned_users = sum(1 for r in rows if r["events"].get("return_d1", 0) > 0)
     active_subs = sum(1 for r in rows if r["sub_active"])
-    paying = sum(1 for r in rows if r["pay"]["count"] > 0)
     total_stars = sum(r["pay"]["stars"] for r in rows)
 
-    def prog_cells(r):
+    sources = {}
+    for r in rows:
+        src = r["source"]
+        s = sources.setdefault(src, {"users": 0, "aha": 0, "paywall": 0, "pay": 0, "stars": 0})
+        s["users"] += 1
+        if r["events"].get("aha", 0) > 0:
+            s["aha"] += 1
+        if r["events"].get("paywall_view", 0) > 0:
+            s["paywall"] += 1
+        if r["pay"]["count"] > 0 or r["events"].get("pay", 0) > 0:
+            s["pay"] += 1
+        s["stars"] += r["pay"]["stars"]
+
+    source_rows = []
+    for src, s in sorted(sources.items(), key=lambda x: (-x[1]["pay"], -x[1]["aha"], -x[1]["users"])):
+        source_rows.append(
+            f"<tr>"
+            f"<td><span class='pill'>{_e(src)}</span></td>"
+            f"<td><b>{s['users']}</b></td>"
+            f"<td>{s['aha']} <span class='mut'>({_pct(s['aha'], s['users'])})</span></td>"
+            f"<td>{s['paywall']} <span class='mut'>({_pct(s['paywall'], s['users'])})</span></td>"
+            f"<td><b>{s['pay']}</b> <span class='mut'>({_pct(s['pay'], s['users'])})</span></td>"
+            f"<td>{s['stars']} ★</td>"
+            f"</tr>"
+        )
+
+    def prog_pills(r):
         out = []
         for key in ["oge", "ege", "eng", "python", "rust", "cpp"]:
             p = r["profiles"].get(key)
             if not p:
-                out.append('<td class="mut">—</td>')
+                continue
+            done = p.get("lessons_done", 0)
+            xp = p.get("xp", 0)
+            streak = p.get("streak", 0)
+            if done == 0 and xp == 0 and streak == 0:
                 continue
             out.append(
-                f'<td><b>{p.get("lessons_done", 0)}</b>'
-                f'<span class="mut"> · XP {p.get("xp", 0)} · серия {p.get("streak", 0)}</span></td>'
+                f'<span class="pill"><b>{DIR_NAMES[key]}</b>: {done} ур. · {xp} XP · 🔥{streak}</span>'
             )
-        return "".join(out)
+        return "".join(out) if out else '<span class="mut">пока не начинал(а)</span>'
 
     body = []
     for r in rows:
         name = _e(r["first_name"]) or "—"
-        username = ("@" + r["username"]) if r["username"] else ""
-        sub = "✅ активна" if r["sub_active"] else ("⌛ истекла" if r["sub"] else "—")
+        username = ("@" + _e(r["username"])) if r["username"] else ""
         if r["sub_active"]:
-            sub += f' <span class="mut">{r["days_left"]} дн.</span>'
+            test_tag = " <span class='mut'>(тест)</span>" if r["sub"] and r["sub"].get("is_test") else ""
+            sub = f'<span class="ok">✅ активна</span>{test_tag}<br><span class="mut">{r["days_left"]} дн.</span>'
+        elif r["sub"]:
+            sub = '<span class="warn">⌛ истекла</span>'
+        else:
+            sub = '<span class="mut">—</span>'
+
         body.append(
             f"<tr>"
-            f"<td>{name}<br><span class='mut'>{username}</span></td>"
+            f"<td><b>{name}</b><br><span class='mut'>{username or 'без username'}</span></td>"
             f"<td class='mut'>{r['user_id']}</td>"
-            f"<td>{prog_cells(r)}</td>"
+            f"<td><div class='pills'>{prog_pills(r)}</div></td>"
             f"<td>{sub}</td>"
             f"<td>{r['pay']['count']}<br><span class='mut'>{r['pay']['stars']} ★</span></td>"
-            f"<td class='mut'>{_e(r['source'])}</td>"
-            f"<td class='mut'>{_e((r['last_seen'] or '')[:16])}</td>"
+            f"<td><span class='pill'>{_e(r['source'])}</span></td>"
+            f"<td class='mut'>{_e((r['last_seen'] or '')[:16].replace('T', ' '))}</td>"
             f"</tr>"
         )
 
     return f"""<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Прогресс клиентов — Professor Paws</title>
+<title>Воронка и клиенты — Professor Paws</title>
 <style>
-body{{background:#0F172A;color:#F1F5F9;font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:20px}}
-h1{{font-size:20px;margin:0 0 4px}} .sub{{color:#64748B;font-size:12px;margin-bottom:16px}}
-.cards{{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}}
-.card{{background:#16213c;border:1px solid rgba(99,102,241,.18);border-radius:12px;padding:12px 16px;min-width:120px}}
-.card .v{{font-size:22px;font-weight:800}} .card .l{{color:#64748B;font-size:11px;text-transform:uppercase;letter-spacing:.4px}}
-table{{width:100%;border-collapse:collapse;font-size:13px;background:#111c33;border-radius:12px;overflow:hidden}}
-th,td{{padding:10px 12px;text-align:left;border-bottom:1px solid rgba(99,102,241,.1);vertical-align:top}}
-th{{color:#94A3B8;font-size:11px;text-transform:uppercase;letter-spacing:.4px;background:#0d1730}}
+:root{{--bg:#0B1120;--card:#131C31;--line:rgba(99,102,241,.16);--text:#F1F5F9;--mut:#64748B}}
+body{{background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:24px}}
+h1{{font-size:22px;margin:0 0 4px}} h2{{font-size:15px;margin:20px 0 10px;color:#CBD5E1}}
+.sub{{color:var(--mut);font-size:12px;margin-bottom:18px}}
+.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:18px}}
+.card{{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}}
+.card .v{{font-size:22px;font-weight:800}} .card .l{{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.4px;margin-top:3px}}
+.card .p{{color:#818CF8;font-size:12px;font-weight:700;margin-top:2px}}
+.table-wrap{{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:#10172A;margin-bottom:18px}}
+table{{width:100%;border-collapse:collapse;font-size:13px}}
+th,td{{padding:11px 13px;text-align:left;border-bottom:1px solid rgba(99,102,241,.1);vertical-align:top}}
+th{{color:#94A3B8;font-size:11px;text-transform:uppercase;letter-spacing:.4px;background:#0d1426;white-space:nowrap}}
 tr:hover td{{background:rgba(99,102,241,.06)}}
-.mut{{color:#64748B;font-size:11px}}
-.empty{{color:#64748B;padding:30px;text-align:center}}
+.pills{{display:flex;flex-wrap:wrap;gap:5px}}
+.pill{{display:inline-block;background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.22);border-radius:8px;padding:3px 8px;font-size:11.5px;color:#CBD5E1;white-space:nowrap}}
+.ok{{color:#4ADE80;font-weight:600}} .warn{{color:#FBBF24;font-weight:600}}
+.mut{{color:var(--mut);font-size:11px}}
+.empty{{color:var(--mut);padding:32px;text-align:center}}
 </style></head><body>
-<h1>Прогресс клиентов</h1>
-<div class="sub">Обновлено {now_iso()} · данные SQLite</div>
+<h1>Professor Paws · Воронка и выручка</h1>
+<div class="sub">Обновлено {now_iso().replace('T', ' ')} · данные SQLite</div>
 <div class="cards">
-  <div class="card"><div class="v">{total}</div><div class="l">Всего пользователей</div></div>
-  <div class="card"><div class="v">{active_subs}</div><div class="l">Активных подписок</div></div>
-  <div class="card"><div class="v">{paying}</div><div class="l">Платящих</div></div>
-  <div class="card"><div class="v">{total_stars}</div><div class="l">Stars получено</div></div>
+  <div class="card"><div class="v">{total}</div><div class="l">Start (всего)</div><div class="p">100%</div></div>
+  <div class="card"><div class="v">{onboarded}</div><div class="l">Выбрали курс</div><div class="p">{_pct(onboarded, total)}</div></div>
+  <div class="card"><div class="v">{aha_users}</div><div class="l">Прошли урок (Aha)</div><div class="p">{_pct(aha_users, total)}</div></div>
+  <div class="card"><div class="v">{paywall_users}</div><div class="l">Видели пейвол</div><div class="p">{_pct(paywall_users, total)}</div></div>
+  <div class="card"><div class="v">{paying_or_test}</div><div class="l">Оплатили (с тест.)</div><div class="p">{_pct(paying_or_test, total)}</div></div>
+  <div class="card"><div class="v">{returned_users}</div><div class="l">Вернулись (D1+)</div><div class="p">{_pct(returned_users, total)}</div></div>
+  <div class="card"><div class="v">{active_subs}</div><div class="l">Активных подписок</div><div class="p">плат: {real_paying}</div></div>
+  <div class="card"><div class="v">{total_stars} ★</div><div class="l">Stars получено</div></div>
 </div>
-<table>
+<h2>Воронка по источникам трафика</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Источник</th><th>Start</th><th>Aha (урок)</th><th>Пейвол</th><th>Оплат</th><th>Выручка</th></tr></thead>
+<tbody>
+{''.join(source_rows) if source_rows else '<tr><td colspan="6" class="empty">Нет данных</td></tr>'}
+</tbody></table></div>
+<h2>Пользователи</h2>
+<div class="table-wrap"><table>
 <thead><tr>
-<th>Клиент</th><th>ID</th><th>Прогресс (уроки)</th><th>Подписка</th><th>Платежи</th><th>Источник</th><th>Был(а)</th>
+<th>Клиент</th><th>ID</th><th>Прогресс по курсам</th><th>Подписка</th><th>Платежи</th><th>Источник</th><th>Был(а)</th>
 </tr></thead>
 <tbody>
 {''.join(body) if body else '<tr><td colspan="7" class="empty">Пока нет пользователей</td></tr>'}
-</tbody></table>
+</tbody></table></div>
 </body></html>"""

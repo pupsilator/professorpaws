@@ -33,9 +33,9 @@ def _run_cmd(cmd, cwd=None, timeout=TIMEOUT, stdin_text=None):
     try:
         p = subprocess.run(
             cmd, cwd=cwd, input=stdin_text if stdin_text is not None else "",
-            capture_output=True, text=True, timeout=timeout,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
-        return p.returncode, p.stdout, p.stderr
+        return p.returncode, p.stdout or "", p.stderr or ""
     except subprocess.TimeoutExpired:
         return None, "", f"Превышено время выполнения ({timeout} с). Возможно, бесконечный цикл."
     except FileNotFoundError as e:
@@ -71,7 +71,7 @@ def run_python(code: str, expected_output: str, checks: dict | None = None) -> d
         return {"ok": False, "output": "", "error": msg, "runner": "static"}
 
     with tempfile.TemporaryDirectory() as tmp:
-        rc, out, err = _run_cmd([sys.executable, "-I", "-c", code], cwd=tmp)
+        rc, out, err = _run_cmd([sys.executable, "-I", "-X", "utf8", "-c", code], cwd=tmp)
     if rc is None:
         return {"ok": False, "output": out, "error": err, "runner": "python"}
 

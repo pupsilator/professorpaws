@@ -80,41 +80,42 @@ logger = logging.getLogger("profpaws")
 
 # ============================ INIT DATA VERIFICATION ============================
 
-def verify_init_data(init_data: str) -> dict | None:
-    """Validate Telegram WebApp initData signature. Returns user dict or None."""
+def verify_init_data(init_data: str) -> tuple[dict, str | None] | tuple[None, None]:
+    """Validate Telegram WebApp initData signature. Returns (user_dict, start_param) or (None, None)."""
     if not init_data:
-        return None
+        return None, None
     try:
         parsed = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
     except Exception:
-        return None
+        return None, None
     received_hash = parsed.pop("hash", None)
     if not received_hash:
-        return None
+        return None, None
     data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
     secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
     computed = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(computed, received_hash):
-        return None
+        return None, None
     # auth_date freshness: 24h
     try:
         auth_date = int(parsed.get("auth_date", "0"))
     except ValueError:
-        return None
+        return None, None
     if time.time() - auth_date > 86400:
-        return None
+        return None, None
     try:
         user = json.loads(parsed.get("user", "{}"))
     except json.JSONDecodeError:
-        return None
+        return None, None
     if not user.get("id"):
-        return None
-    return user
+        return None, None
+    start_param = (parsed.get("start_param") or "")[:64] or None
+    return user, start_param
 
 
-def get_user_from_request(user_json: dict) -> dict:
+def get_user_from_request(user_json: dict, source: str | None = None) -> dict:
     uid = int(user_json["id"])
-    db.upsert_user(uid, user_json.get("username", ""), user_json.get("first_name", ""))
+    db.upsert_user(uid, user_json.get("username", ""), user_json.get("first_name", ""), source)
     return user_json
 
 
@@ -143,23 +144,27 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sub_active = db.is_subscribed(user.id)
     if sub_active:
         left = db.days_left(user.id)
-        status_line = f"Подписка активна, осталось {left} дн."
+        status_line = f"✅ Подписка активна (осталось <b>{left} дн.</b>)"
     else:
-        status_line = "Подписка не оформлена. Первый урок — бесплатно."
+        status_line = "🎁 <b>1 первый урок</b> — бесплатно, дальше подписка"
 
     text = (
-        "Professor Paws — подготовка к ОГЭ, ЕГЭ и английскому\n\n"
-        "3 опроса в день в бесплатном канале\n"
-        "Полные уроки с теорией и практикой — в приложении\n\n"
+        "<b>Professor Paws</b> — 120 микро-уроков по 5 минут в день 🐱\n\n"
+        "📐 <b>Экзамены и язык:</b> ОГЭ, ЕГЭ (профиль), Английский\n"
+        "💻 <b>Код с нуля:</b> Python, Rust, C++ с автопроверкой\n\n"
+        "• Короткие карточки теории без воды\n"
+        "• Практика с разбором каждой ошибки\n"
+        "• XP и серия дней\n\n"
         f"{status_line}\n\n"
-        "Нажми кнопку ниже, чтобы начать."
+        "Открой мини-приложение кнопкой ниже 👇"
     )
 
     await update.message.reply_text(
         text,
+        parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
-            [InlineKeyboardButton("Бесплатный канал", url=CHANNEL_LINK)],
+            [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+            [InlineKeyboardButton("📢 Бесплатный канал", url=CHANNEL_LINK)],
         ]),
     )
 
@@ -171,42 +176,46 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         left = db.days_left(user.id)
         plan = content.PLANS.get(sub.get("plan", ""), {}).get("label", "—")
         await update.message.reply_text(
-            f"Подписка активна\n\n"
-            f"Тариф: {plan}\n"
-            f"Осталось: {left} дн.\n"
-            f"Открывай приложение и продолжай обучение.",
+            f"✅ <b>Подписка активна</b>\n\n"
+            f"Тариф: <b>{plan}</b>\n"
+            f"Осталось: <b>{left} дн.</b>\n\n"
+            f"Открывай приложение и продолжай серию.",
+            parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
             ]),
         )
     else:
         await update.message.reply_text(
-            "Подписка не активна.\n\n"
-            "Первый урок в каждом направлении бесплатный. "
-            "Полный доступ — от 45 Stars в месяц.",
+            "<b>Подписка не активна</b>\n\n"
+            "Первый урок — бесплатный тест формата.\n"
+            "Полный доступ ко всем 120 урокам — <b>149 Stars</b>/мес (или 49 Stars на неделю).",
+            parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
-                [InlineKeyboardButton("Бесплатный канал", url=CHANNEL_LINK)],
+                [InlineKeyboardButton("🚀 Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                [InlineKeyboardButton("📢 Бесплатный канал", url=CHANNEL_LINK)],
             ]),
         )
 
 
 async def cmd_paysupport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Поддержка по платежам\n\n"
-        "Если оплата прошла, а доступ не появился — напиши сюда же "
+        "<b>Поддержка по платежам</b>\n\n"
+        "Если оплата в Telegram Stars прошла, а доступ не появился — напиши сюда "
         "дату и сумму платежа, разберёмся в течение 24 часов.\n\n"
-        "Оплата проходит в Telegram Stars. Чек хранится в профиле Telegram."
+        "Чек всегда хранится в профиле Telegram.",
+        parse_mode=ParseMode.HTML,
     )
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Команды:\n"
+        "<b>Команды Professor Paws</b>\n\n"
         "/start — открыть приложение\n"
         "/status — статус подписки\n"
         "/paysupport — поддержка по оплате\n"
-        "/help — эта справка"
+        "/help — эта справка",
+        parse_mode=ParseMode.HTML,
     )
 
 
@@ -243,25 +252,37 @@ async def cmd_grant(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_refund(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin: /refund <telegram_payment_charge_id> — refund stars and revoke access."""
+    """Admin: /refund <telegram_payment_charge_id> [user_id] — refund stars and revoke access."""
     if update.effective_user.id not in ADMIN_IDS:
         return
     if not context.args:
-        await update.message.reply_text("Использование: /refund <telegram_payment_charge_id>")
+        await update.message.reply_text("Использование: /refund <telegram_payment_charge_id> [user_id]")
         return
     charge_id = context.args[0]
+    pay_row = db.get_payment(charge_id)
+    if pay_row:
+        target_uid = pay_row["user_id"]
+    elif len(context.args) >= 2:
+        try:
+            target_uid = int(context.args[1])
+        except ValueError:
+            await update.message.reply_text("user_id должен быть числом")
+            return
+    else:
+        await update.message.reply_text("Платёж не найден в базе. Укажите user_id: /refund <charge_id> <user_id>")
+        return
+
     try:
         await context.bot.refund_star_payment(
-            user_id=update.effective_user.id,
+            user_id=target_uid,
             telegram_payment_charge_id=charge_id,
         )
     except Exception as e:
         await update.message.reply_text(f"Возврат не удался: {e}")
         return
-    # revoke access
     with db.db() as conn:
-        conn.execute("DELETE FROM subscriptions WHERE user_id=?", (update.effective_user.id,))
-    await update.message.reply_text("Возврат выполнен, доступ отозван.")
+        conn.execute("DELETE FROM subscriptions WHERE user_id=?", (target_uid,))
+    await update.message.reply_text(f"Возврат выполнен для {target_uid}, доступ отозван.")
 
 
 # ============================ PAYMENTS ============================
@@ -331,6 +352,18 @@ async def successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE)
     db.activate_subscription(user.id, payload["plan"], days, payload["direction"])
     db.log_event(user.id, "pay", {"plan": payload["plan"], "stars": payment.total_amount})
 
+    referrer_id = db.reward_referrer_on_payment(user.id, bonus_days=7)
+    if referrer_id:
+        try:
+            await context.bot.send_message(
+                referrer_id,
+                "🎉 Твой друг оплатил подписку Professor Paws!\n"
+                "Тебе начислено <b>+7 дней PRO</b>. Спасибо за рекомендацию!",
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception as e:
+            logger.debug("ref notify failed for %s: %s", referrer_id, e)
+
     left = db.days_left(user.id)
     await update.effective_message.reply_text(
         "Оплата получена. Доступ активирован!\n\n"
@@ -376,23 +409,47 @@ async def h_index(request):
     return web.Response(text=path.read_text(encoding="utf-8"), content_type="text/html", charset="utf-8")
 
 
+async def h_content_local(request):
+    path = WEBAPP_DIR / "content.local.js"
+    if not path.exists():
+        return web.Response(text="", status=404)
+    return web.Response(
+        text=path.read_text(encoding="utf-8"),
+        content_type="application/javascript",
+        charset="utf-8",
+    )
+
+
 async def _read_init_user(request):
     body = await request.json()
     init_data = body.get("initData") or request.headers.get("X-Init-Data", "")
-    user = verify_init_data(init_data)
+    user, start_param = verify_init_data(init_data)
     if not user:
-        return None, json_response({"error": "invalid_init_data"}, 401)
-    return get_user_from_request(user), None
+        return None, None, json_response({"error": "invalid_init_data"}, 401)
+    source = start_param or (str(body.get("startapp") or "")[:64] or None)
+    return get_user_from_request(user, source), body, None
+
+
+def is_lesson_locked(uid: int, direction: str, index: int, lesson_id: str) -> bool:
+    """Only 1 free lesson total across the whole account before paywall."""
+    if db.is_subscribed(uid):
+        return False
+    if index >= content.FREE_LESSONS:
+        return True
+    if db.has_completed_lesson(uid, direction, lesson_id):
+        return False
+    return db.count_all_completed_lessons(uid) >= content.FREE_LESSONS
 
 
 async def h_api_profile(request):
-    user, err = await _read_init_user(request)
+    user, _, err = await _read_init_user(request)
     if err:
         return err
     uid = int(user["id"])
 
     sub = db.get_subscription(uid)
     subscribed = db.is_subscribed(uid)
+    total_completed = db.count_all_completed_lessons(uid)
     sub_info = None
     if subscribed and sub:
         sub_info = {
@@ -409,12 +466,21 @@ async def h_api_profile(request):
             "name": d["name"],
             "icon": d["icon"],
             "subject": d["subject"],
+            "lang": d.get("lang", ""),
             "total": len(d["lessons"]),
             "completed": len(done),
             "completed_ids": done,
             "xp": prof["xp"],
             "streak": prof["streak"],
             "xp_next_level": (prof["xp"] // 100 + 1) * 100,
+            "lessons": [
+                {
+                    "id": l["id"],
+                    "title": l["title"],
+                    "has_code": bool(l.get("code")),
+                }
+                for l in d["lessons"]
+            ],
         }
 
     return json_response({
@@ -426,22 +492,27 @@ async def h_api_profile(request):
         "subscribed": subscribed,
         "subscription": sub_info,
         "test_mode": TEST_MODE,
+        "free_lessons": content.FREE_LESSONS,
+        "free_trial_used": (not subscribed) and (total_completed >= content.FREE_LESSONS),
         "plans": {
             k: {"stars": v["stars"], "days": v["days"], "label": v["label"], "note": v["note"]}
             for k, v in content.PLANS.items()
         },
         "directions": directions,
+        "referral": {
+            "link": f"https://t.me/{BOT_USERNAME}?start=ref_{uid}",
+            **db.get_referral_stats(uid),
+        },
         "channel": CHANNEL_LINK,
         "bot_username": BOT_USERNAME,
     })
 
 
 async def h_api_lesson(request):
-    user, err = await _read_init_user(request)
+    user, body, err = await _read_init_user(request)
     if err:
         return err
     uid = int(user["id"])
-    body = await request.json()
     direction = body.get("direction", "oge")
     index = int(body.get("index", 0))
 
@@ -450,8 +521,7 @@ async def h_api_lesson(request):
         return json_response({"error": "lesson_not_found"}, 404)
 
     lesson = d["lessons"][index]
-    free_limit = content.FREE_LESSONS
-    locked = (not db.is_subscribed(uid)) and index >= free_limit
+    locked = is_lesson_locked(uid, direction, index, lesson["id"])
 
     # Do NOT send answers to the client — they are checked server-side.
     quiz_public = [
@@ -483,11 +553,10 @@ async def h_api_lesson(request):
 
 
 async def h_api_answer(request):
-    user, err = await _read_init_user(request)
+    user, body, err = await _read_init_user(request)
     if err:
         return err
     uid = int(user["id"])
-    body = await request.json()
     direction = body.get("direction", "oge")
     index = int(body.get("index", 0))
     q_index = int(body.get("q_index", 0))
@@ -496,10 +565,9 @@ async def h_api_answer(request):
     d = content.DIRECTIONS.get(direction)
     if not d or not (0 <= index < len(d["lessons"])):
         return json_response({"error": "lesson_not_found"}, 404)
-    if not db.is_subscribed(uid) and index >= content.FREE_LESSONS:
-        return json_response({"error": "subscription_required"}, 402)
-
     lesson = d["lessons"][index]
+    if is_lesson_locked(uid, direction, index, lesson["id"]):
+        return json_response({"error": "subscription_required"}, 402)
     if not (0 <= q_index < len(lesson["quiz"])):
         return json_response({"error": "bad_question"}, 400)
 
@@ -516,11 +584,10 @@ async def h_api_answer(request):
 
 async def h_api_run_code(request):
     """Check a code task: run it when possible, return output/errors."""
-    user, err = await _read_init_user(request)
+    user, body, err = await _read_init_user(request)
     if err:
         return err
     uid = int(user["id"])
-    body = await request.json()
     direction = body.get("direction", "python")
     index = int(body.get("index", 0))
     task_index = int(body.get("task_index", 0))
@@ -529,10 +596,9 @@ async def h_api_run_code(request):
     d = content.DIRECTIONS.get(direction)
     if not d or not (0 <= index < len(d["lessons"])):
         return json_response({"error": "lesson_not_found"}, 404)
-    if not db.is_subscribed(uid) and index >= content.FREE_LESSONS:
-        return json_response({"error": "subscription_required"}, 402)
-
     lesson = d["lessons"][index]
+    if is_lesson_locked(uid, direction, index, lesson["id"]):
+        return json_response({"error": "subscription_required"}, 402)
     tasks = lesson.get("code") or []
     if not (0 <= task_index < len(tasks)):
         return json_response({"error": "task_not_found"}, 404)
@@ -546,11 +612,10 @@ async def h_api_run_code(request):
 
 
 async def h_api_complete(request):
-    user, err = await _read_init_user(request)
+    user, body, err = await _read_init_user(request)
     if err:
         return err
     uid = int(user["id"])
-    body = await request.json()
     direction = body.get("direction", "oge")
     index = int(body.get("index", 0))
 
@@ -558,10 +623,10 @@ async def h_api_complete(request):
     if not d or not (0 <= index < len(d["lessons"])):
         return json_response({"error": "lesson_not_found"}, 404)
 
-    if not db.is_subscribed(uid) and index >= content.FREE_LESSONS:
+    lesson = d["lessons"][index]
+    if is_lesson_locked(uid, direction, index, lesson["id"]):
         return json_response({"error": "subscription_required"}, 402)
 
-    lesson = d["lessons"][index]
     total = len(lesson["quiz"])
     # Score is computed from server-side validated answers, never trusted from the client.
     score = db.get_quiz_score(uid, lesson["id"])
@@ -569,18 +634,33 @@ async def h_api_complete(request):
     return json_response({"ok": True, "score": score, "total": total, **result})
 
 
-async def h_api_create_invoice(request):
-    user, err = await _read_init_user(request)
+async def h_api_event(request):
+    """Log safe client-side funnel events (onboarding_done, paywall_view, checkout_click)."""
+    user, body, err = await _read_init_user(request)
     if err:
         return err
     uid = int(user["id"])
-    body = await request.json()
+    event = str(body.get("event", ""))
+    if event not in ("onboarding_done", "paywall_view", "checkout_click"):
+        return json_response({"error": "bad_event"}, 400)
+    meta = body.get("meta")
+    if not isinstance(meta, dict):
+        meta = {}
+    db.log_event(uid, event, meta)
+    return json_response({"ok": True})
+
+
+async def h_api_create_invoice(request):
+    user, body, err = await _read_init_user(request)
+    if err:
+        return err
+    uid = int(user["id"])
     plan = body.get("plan", "month")
     direction = body.get("direction", "oge")
     if plan not in content.PLANS:
         return json_response({"error": "bad_plan"}, 400)
 
-    db.log_event(uid, "paywall_view", {"plan": plan, "direction": direction})
+    db.log_event(uid, "checkout_click", {"plan": plan, "direction": direction})
 
     if TEST_MODE:
         # Test mode: grant access without a real payment so the whole flow can be checked.
@@ -626,12 +706,14 @@ def build_web_app(application: Application) -> web.Application:
 
     app.router.add_get("/", h_index)
     app.router.add_get("/app", h_index)
+    app.router.add_get("/content.local.js", h_content_local)
     app.router.add_get("/health", h_health)
     app.router.add_post("/api/profile", h_api_profile)
     app.router.add_post("/api/lesson", h_api_lesson)
     app.router.add_post("/api/answer", h_api_answer)
     app.router.add_post("/api/run-code", h_api_run_code)
     app.router.add_post("/api/complete", h_api_complete)
+    app.router.add_post("/api/event", h_api_event)
     app.router.add_post("/api/create-invoice", h_api_create_invoice)
 
     app.router.add_get("/offer", legal.offer)
@@ -676,6 +758,100 @@ async def daily_reminder(context: ContextTypes.DEFAULT_TYPE):
             break
     logger.info("daily reminder sent to %s users", sent)
 
+    # One-time gentle follow-up for users who finished their free trial lesson and didn't subscribe
+    nudged = 0
+    for uid in db.non_payers_to_nudge():
+        try:
+            await context.bot.send_message(
+                uid,
+                "Твой 1-й урок уже пройден 🔥\n\n"
+                "Следующие 119 уроков по ОГЭ, ЕГЭ, английскому и коду ждут внутри.\n"
+                "Открой полный доступ — от 49 Stars за неделю или 149 Stars на месяц.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🔓 Открыть все 120 уроков", web_app=WebAppInfo(url=MINI_APP_URL))],
+                ]),
+            )
+            db.log_event(uid, "nudge_sent", {})
+            nudged += 1
+        except Exception as e:
+            logger.debug("nudge failed for %s: %s", uid, e)
+        if nudged >= 100:
+            break
+    if nudged:
+        logger.info("non-payer nudge sent to %s users", nudged)
+
+
+def _channel_chat_id() -> str:
+    link = CHANNEL_LINK.rstrip("/")
+    slug = link.rsplit("/", 1)[-1].lstrip("@")
+    return f"@{slug}" if slug else "@professorkitten"
+
+
+def _pick_next_channel_quiz():
+    """Round-robin across directions to pick an unposted quiz."""
+    dirs = ["oge", "ege", "eng", "python", "rust", "cpp"]
+    max_len = max(len(content.DIRECTIONS[d]["lessons"]) for d in dirs if d in content.DIRECTIONS)
+    for l_idx in range(max_len):
+        for d_key in dirs:
+            d = content.DIRECTIONS.get(d_key)
+            if not d or l_idx >= len(d["lessons"]):
+                continue
+            lesson = d["lessons"][l_idx]
+            for q_idx, q in enumerate(lesson.get("quiz", [])):
+                key = f"{lesson['id']}:q{q_idx}"
+                if not db.was_channel_posted(key):
+                    return key, d_key, d["name"], lesson, q
+    return None
+
+
+async def publish_next_channel_quiz(bot) -> str | None:
+    picked = _pick_next_channel_quiz()
+    if not picked:
+        return None
+    post_key, d_key, d_name, lesson, q = picked
+    chat_id = _channel_chat_id()
+    opts = [o[:100] for o in q["options"][:10]]
+    question = f"{d_name} · {lesson['title']}\n\n{q['q']}"[:255]
+    explain = (q.get("explain") or "")[:200]
+    await bot.send_poll(
+        chat_id=chat_id,
+        question=question,
+        options=opts,
+        type="quiz",
+        correct_option_id=q["answer"],
+        explanation=explain,
+        is_anonymous=True,
+    )
+    db.mark_channel_posted(post_key, d_key, lesson["id"])
+    # Follow-up CTA with source link every few polls
+    await bot.send_message(
+        chat_id=chat_id,
+        text=f"Разбор и ещё 120 уроков (ОГЭ, ЕГЭ, English, Python, Rust, C++) — в мини-приложении.\nПервый урок бесплатно 👇",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("🚀 Пройти 1-й урок бесплатно", url=f"https://t.me/{BOT_USERNAME}?start=channel")],
+        ]),
+    )
+    return post_key
+
+
+async def daily_channel_post(context: ContextTypes.DEFAULT_TYPE):
+    try:
+        key = await publish_next_channel_quiz(context.bot)
+        if key:
+            logger.info("posted channel quiz %s", key)
+    except Exception as e:
+        logger.warning("channel autopost failed: %s", e)
+
+
+async def cmd_post_now(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id not in ADMIN_IDS:
+        return
+    try:
+        key = await publish_next_channel_quiz(context.bot)
+        await update.message.reply_text(f"Опубликовано в канал: {key}" if key else "Новые вопросы закончились.")
+    except Exception as e:
+        await update.message.reply_text(f"Ошибка публикации: {e}")
+
 
 async def post_init(application: Application):
     await application.bot.set_my_commands([
@@ -684,6 +860,21 @@ async def post_init(application: Application):
         BotCommand("paysupport", "Поддержка по оплате"),
         BotCommand("help", "Помощь"),
     ])
+    try:
+        await application.bot.set_my_short_description(
+            short_description="120 микро-уроков по 5 мин: ОГЭ, ЕГЭ, English, Python, Rust, C++. 1-й урок бесплатно!"
+        )
+        await application.bot.set_my_description(
+            description=(
+                "Professor Paws — подготовка к ОГЭ, ЕГЭ, английскому и программированию с нуля (Python, Rust, C++) "
+                "прямо внутри Telegram.\n\n"
+                "• Короткие уроки по 5 минут: теория + тест + проверка кода\n"
+                "• Разбор каждой ошибки\n"
+                "• Первый урок — бесплатно"
+            )
+        )
+    except Exception as e:
+        logger.warning("set_my_description failed: %s", e)
     # Default menu button for ALL users (fixes stale serveo URLs cached earlier).
     try:
         await application.bot.set_chat_menu_button(
@@ -692,9 +883,11 @@ async def post_init(application: Application):
         logger.info("Default menu button set to %s", MINI_APP_URL)
     except Exception as e:
         logger.warning("default menu button failed: %s", e)
-    # Daily reminder at 19:00 local time
+    # Daily reminder at 19:00 local time + automated channel quizzes at 12:00 and 18:00
     try:
         application.job_queue.run_daily(daily_reminder, time=datetime.strptime("19:00", "%H:%M").time())
+        application.job_queue.run_daily(daily_channel_post, time=datetime.strptime("12:00", "%H:%M").time())
+        application.job_queue.run_daily(daily_channel_post, time=datetime.strptime("18:00", "%H:%M").time())
     except Exception as e:
         logger.warning("job queue unavailable: %s", e)
 
@@ -716,6 +909,7 @@ async def main_async():
     application.add_handler(CommandHandler(["stats", "admin_stats"], cmd_stats))
     application.add_handler(CommandHandler("grant", cmd_grant))
     application.add_handler(CommandHandler("refund", cmd_refund))
+    application.add_handler(CommandHandler("post_now", cmd_post_now))
     application.add_handler(PreCheckoutQueryHandler(pre_checkout))
     application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
     application.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, web_app_data))

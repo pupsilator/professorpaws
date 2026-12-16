@@ -692,8 +692,8 @@ DIRECTIONS = {
 FREE_LESSONS = 1
 
 PLANS = {
-    "week": {"stars": 49, "days": 7, "label": "Неделя", "note": "Попробовать"},
-    "month": {"stars": 45, "days": 30, "label": "Месяц", "note": "Выгодно"},
+    "week": {"stars": 49, "days": 7, "label": "Неделя", "note": "Попробовать · 7 дн."},
+    "month": {"stars": 149, "days": 30, "label": "Месяц", "note": "Выгоднее на 24% · 30 дн."},
 }
 
 # Programming courses are merged in as additional directions.

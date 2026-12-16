@@ -22,3 +22,6 @@ _local_test.js
 
 # local launcher with token
 run_bot.bat
+
+# generated short videos
+shorts_out/

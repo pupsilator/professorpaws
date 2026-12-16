@@ -64,6 +64,11 @@ p = localProfile();
 assert(p.directions.oge.completed === 1, 'completed count = 1');
 assert(p.directions.oge.xp === correctCount * 10, 'xp stored');
 assert(p.directions.oge.streak === 1, 'streak = 1');
+assert(p.free_trial_used === true, '1-lesson trial used across account');
+
+// 4b. lesson 0 in another direction is now locked until pay
+let py0 = localApi('lesson', { direction: 'python', index: 0 });
+assert(py0.data.locked === true, 'other direction lesson 0 locked after trial');
 
 // 5. test payment grants access
 const inv = localApi('create-invoice', { plan: 'month', direction: 'oge' });

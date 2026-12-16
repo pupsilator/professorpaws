@@ -66,7 +66,7 @@ jobs:
               {key:"ADMIN_IDS",value:$adm},
               {key:"WEBHOOK_URL",value:$url},
               {key:"MINI_APP_URL",value:($url + "/")},
-              {key:"TEST_MODE",value:"true"}]')
+              {key:"TEST_MODE",value:"false"}]')
           curl -fsS "${H[@]}" -X PUT "$API/services/$SVC/env-vars" -d "$ENVVARS" | jq -r '.[] | .envVar.key' || true
 
           echo "== triggering deploy =="

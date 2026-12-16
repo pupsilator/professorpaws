@@ -8,7 +8,14 @@ import urllib.parse
 import requests
 
 import os
+from pathlib import Path
+
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+if not BOT_TOKEN and Path(".env").exists():
+    for line in Path(".env").read_text(encoding="utf-8").splitlines():
+        if line.startswith("BOT_TOKEN="):
+            BOT_TOKEN = line.split("=", 1)[1].strip()
+            break
 BASE = "http://localhost:8080"
 USER_ID = 999000001
 

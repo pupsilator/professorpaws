@@ -21,7 +21,7 @@ DB_PATH = Path("data") / "profpaws.db"
 
 def _connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
@@ -105,8 +105,23 @@ def init_db():
                 PRIMARY KEY (user_id, lesson_id, q_index)
             );
 
+            CREATE TABLE IF NOT EXISTS referrals (
+                referred_id INTEGER PRIMARY KEY,
+                referrer_id INTEGER,
+                rewarded    INTEGER DEFAULT 0,
+                created_at  TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS channel_posts (
+                post_key    TEXT PRIMARY KEY,
+                direction   TEXT,
+                lesson_id   TEXT,
+                posted_at   TEXT
+            );
+
             CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_id);
             CREATE INDEX IF NOT EXISTS idx_events_name ON events(event);
+            CREATE INDEX IF NOT EXISTS idx_ref_referrer ON referrals(referrer_id);
             """
         )
 
@@ -118,16 +133,29 @@ def now_iso() -> str:
 # ---------- users ----------
 
 def upsert_user(user_id: int, username: str = "", first_name: str = "", source: str | None = None):
+    pending_event = None
     with db() as conn:
-        row = conn.execute("SELECT user_id, source FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        row = conn.execute("SELECT user_id, source, created_at, last_seen FROM users WHERE user_id = ?", (user_id,)).fetchone()
         if row is None:
             conn.execute(
                 "INSERT INTO users(user_id, username, first_name, source, created_at, last_seen) VALUES (?,?,?,?,?,?)",
                 (user_id, username, first_name, source, now_iso(), now_iso()),
             )
-            if source:
-                log_event(user_id, "start", {"source": source})
+            if source and source.startswith("ref_"):
+                try:
+                    ref_uid = int(source[4:])
+                    if ref_uid > 0 and ref_uid != user_id:
+                        conn.execute(
+                            "INSERT OR IGNORE INTO referrals(referred_id, referrer_id, rewarded, created_at) VALUES (?,?,0,?)",
+                            (user_id, ref_uid, now_iso()),
+                        )
+                except ValueError:
+                    pass
+            pending_event = ("start", {"source": source or "direct"})
         else:
+            today = datetime.now().date().isoformat()
+            prev_day = (row["last_seen"] or "")[:10]
+            created_day = (row["created_at"] or "")[:10]
             conn.execute(
                 "UPDATE users SET username=?, first_name=?, last_seen=? WHERE user_id=?",
                 (username, first_name, now_iso(), user_id),
@@ -135,6 +163,15 @@ def upsert_user(user_id: int, username: str = "", first_name: str = "", source: 
             # store source once (first touch)
             if source and not row["source"]:
                 conn.execute("UPDATE users SET source=? WHERE user_id=?", (source, user_id))
+            if prev_day and prev_day != today and created_day and created_day != today:
+                has_ret = conn.execute(
+                    "SELECT 1 FROM events WHERE user_id=? AND event='return_d1' AND substr(created_at,1,10)=?",
+                    (user_id, today),
+                ).fetchone()
+                if not has_ret:
+                    pending_event = ("return_d1", {"days_since_signup": (datetime.now().date() - datetime.fromisoformat(created_day).date()).days})
+    if pending_event:
+        log_event(user_id, pending_event[0], pending_event[1])
 
 
 def get_user_source(user_id: int) -> str:
@@ -218,6 +255,24 @@ def get_completed_lessons(user_id: int, direction: str) -> list[str]:
             (user_id, direction),
         ).fetchall()
         return [r["lesson_id"] for r in rows]
+
+
+def count_all_completed_lessons(user_id: int) -> int:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) c FROM lesson_progress WHERE user_id=?",
+            (user_id,),
+        ).fetchone()
+        return row["c"] if row else 0
+
+
+def has_completed_lesson(user_id: int, direction: str, lesson_id: str) -> bool:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM lesson_progress WHERE user_id=? AND direction=? AND lesson_id=?",
+            (user_id, direction, lesson_id),
+        ).fetchone()
+        return row is not None
 
 
 # ---------- quiz (server-side answer checking) ----------
@@ -322,6 +377,51 @@ def save_payment(charge_id: str, user_id: int, plan: str, stars: int, payload: s
         return True
 
 
+def get_payment(charge_id: str) -> dict | None:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM payments WHERE charge_id=?", (charge_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def reward_referrer_on_payment(referred_id: int, bonus_days: int = 7) -> int | None:
+    """Grant bonus days to referrer on the referred user's first paid order."""
+    with db() as conn:
+        row = conn.execute(
+            "SELECT referrer_id, rewarded FROM referrals WHERE referred_id=?",
+            (referred_id,),
+        ).fetchone()
+        if not row or row["rewarded"]:
+            return None
+        referrer_id = int(row["referrer_id"])
+        conn.execute("UPDATE referrals SET rewarded=1 WHERE referred_id=?", (referred_id,))
+    activate_subscription(referrer_id, "ref_bonus", bonus_days, "referral")
+    log_event(referrer_id, "ref_reward", {"referred_id": referred_id, "days": bonus_days})
+    return referrer_id
+
+
+def get_referral_stats(user_id: int) -> dict:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) invited, COALESCE(SUM(rewarded), 0) paid FROM referrals WHERE referrer_id=?",
+            (user_id,),
+        ).fetchone()
+        return {"invited": row["invited"] if row else 0, "paid": row["paid"] if row else 0}
+
+
+def was_channel_posted(post_key: str) -> bool:
+    with db() as conn:
+        row = conn.execute("SELECT 1 FROM channel_posts WHERE post_key=?", (post_key,)).fetchone()
+        return row is not None
+
+
+def mark_channel_posted(post_key: str, direction: str, lesson_id: str):
+    with db() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO channel_posts(post_key, direction, lesson_id, posted_at) VALUES (?,?,?,?)",
+            (post_key, direction, lesson_id, now_iso()),
+        )
+
+
 def payment_stats() -> dict:
     with db() as conn:
         row = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(stars),0) s FROM payments").fetchone()
@@ -348,4 +448,28 @@ def customers_with_active_sub() -> list[int]:
     with db() as conn:
         rows = conn.execute("SELECT user_id FROM subscriptions WHERE expires_at > ?",
                             (now_iso(),)).fetchall()
+        return [r["user_id"] for r in rows]
+
+
+def non_payers_to_nudge(min_hours: int = 18, max_hours: int = 72) -> list[int]:
+    """Users who completed at least 1 lesson, have no subscription, and were never nudged."""
+    now = datetime.now()
+    low = (now - timedelta(hours=max_hours)).isoformat(timespec="seconds")
+    high = (now - timedelta(hours=min_hours)).isoformat(timespec="seconds")
+    with db() as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT e.user_id
+            FROM events e
+            WHERE e.event = 'aha'
+              AND e.created_at BETWEEN ? AND ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM subscriptions s WHERE s.user_id = e.user_id AND s.expires_at > ?
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM events n WHERE n.user_id = e.user_id AND n.event = 'nudge_sent'
+              )
+            """,
+            (low, high, now_iso()),
+        ).fetchall()
         return [r["user_id"] for r in rows]
