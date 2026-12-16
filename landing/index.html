@@ -3,136 +3,404 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Professor Paws — +20 баллов к ЕГЭ</title>
-<meta name="description" content="Короткие уроки по 5 минут: ОГЭ, ЕГЭ и английский. Теория, практика и прогресс в Telegram. Первый урок бесплатно.">
+<title>Professor Paws — ОГЭ, ЕГЭ, English и код за 5 минут в день</title>
+<meta name="description" content="120 коротких интерактивных уроков в Telegram: ОГЭ, ЕГЭ, английский, Python, Rust и C++ с автопроверкой кода. Первый урок в каждом направлении бесплатно.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#0F172A;--card:#16213c;--accent:#6366F1;--accent2:#818CF8;--text:#F1F5F9;--muted:#94A3B8;--dim:#64748B;--line:rgba(99,102,241,.16)}
+  :root{
+    --bg:#0B1120; --bg2:#10182C; --card:#131E36; --card2:#192644;
+    --accent:#6366F1; --accent2:#818CF8; --violet:#8B5CF6;
+    --text:#F8FAFC; --muted:#94A3B8; --dim:#64748B;
+    --ok:#22C55E; --warn:#F59E0B; --line:rgba(129,140,248,.16); --line2:rgba(129,140,248,.32);
+  }
   *{margin:0;padding:0;box-sizing:border-box}
-  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}
-  .hero{min-height:92vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
-        padding:2rem 1rem;position:relative;background:linear-gradient(180deg,#0F172A 0%,#1E1B4B 55%,#0F172A 100%)}
-  .hero::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,rgba(99,102,241,.16),transparent 60%)}
-  .hero>*{position:relative;z-index:1}
-  .mascot{width:120px;height:120px;border-radius:50%;background:linear-gradient(135deg,#6366F1,#4F46E5);
-          display:flex;align-items:center;justify-content:center;font-size:58px;margin-bottom:18px;
-          box-shadow:0 0 70px rgba(99,102,241,.45);animation:float 3.4s ease-in-out infinite}
-  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
-  .badge{display:inline-block;background:rgba(99,102,241,.18);border:1px solid rgba(99,102,241,.32);color:#A5B4FC;
-         padding:.45rem 1.1rem;border-radius:100px;font-size:.78rem;font-weight:700;letter-spacing:.6px;margin-bottom:1.2rem}
-  h1{font-size:clamp(2.1rem,6vw,4rem);font-weight:900;line-height:1.08;margin-bottom:1rem;max-width:820px}
-  h1 .g{background:linear-gradient(135deg,#818CF8,#A5B4FC);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-  .sub{color:var(--muted);font-size:clamp(.95rem,2vw,1.15rem);line-height:1.65;max-width:580px;margin:0 auto 2rem}
-  .cta{display:inline-flex;align-items:center;gap:.5rem;background:linear-gradient(135deg,#6366F1,#4F46E5);color:#fff;
-       font-size:1.05rem;font-weight:800;padding:1rem 2.4rem;border-radius:14px;text-decoration:none;
-       box-shadow:0 10px 34px rgba(99,102,241,.4);transition:transform .2s,box-shadow .2s}
-  .cta:hover{transform:translateY(-2px);box-shadow:0 14px 40px rgba(99,102,241,.5)}
-  .note{color:var(--dim);font-size:.8rem;margin-top:.9rem}
-  section{padding:4.5rem 1rem;max-width:1080px;margin:0 auto}
-  h2{font-size:clamp(1.5rem,4vw,2.1rem);font-weight:850;text-align:center;margin-bottom:2.5rem}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.1rem}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1.5rem}
-  .card .em{font-size:1.8rem;margin-bottom:.7rem}
-  .card h3{font-size:1.05rem;font-weight:800;margin-bottom:.45rem}
-  .card p{color:var(--muted);font-size:.86rem;line-height:1.55}
-  .steps{counter-reset:s}
-  .step{display:flex;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);align-items:flex-start}
-  .step:last-child{border-bottom:0}
-  .step .n{width:34px;height:34px;border-radius:10px;background:rgba(99,102,241,.16);color:var(--accent2);
-           display:flex;align-items:center;justify-content:center;font-weight:800;flex:0 0 auto}
-  .step h3{font-size:1rem;margin-bottom:.25rem}
-  .step p{color:var(--muted);font-size:.85rem;line-height:1.5}
-  .price-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1.2rem;max-width:760px;margin:0 auto}
-  .price{background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:1.9rem 1.6rem;position:relative;text-align:center}
-  .price.best{border-color:var(--accent);background:linear-gradient(160deg,rgba(99,102,241,.14),var(--card))}
-  .price .tag{position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;
-              font-size:.68rem;font-weight:800;padding:.25rem .7rem;border-radius:10px;letter-spacing:.5px}
-  .price .nm{font-size:.9rem;font-weight:700;color:#CBD5E1;margin-bottom:.5rem}
-  .price .am{font-size:2.6rem;font-weight:900}
-  .price .am small{font-size:.9rem;color:var(--muted);font-weight:600}
-  .price .ds{color:var(--dim);font-size:.8rem;margin:.4rem 0 1.2rem}
-  .price ul{list-style:none;text-align:left;font-size:.85rem;color:#CBD5E1;margin-bottom:1.3rem}
-  .price li{padding:.3rem 0}
-  .price li::before{content:"✓  ";color:var(--accent2);font-weight:800}
-  .price a{display:block;background:linear-gradient(135deg,#6366F1,#4F46E5);color:#fff;padding:.8rem;border-radius:11px;
-           text-decoration:none;font-weight:800;font-size:.9rem}
-  .price.best a{box-shadow:0 8px 24px rgba(99,102,241,.35)}
-  .faq .q{font-weight:750;margin-bottom:.35rem;font-size:.95rem}
-  .faq .a{color:var(--muted);font-size:.86rem;line-height:1.55;margin-bottom:1.2rem}
-  footer{text-align:center;padding:2.5rem 1rem;border-top:1px solid var(--line);color:var(--dim);font-size:.78rem}
+  html{scroll-behavior:smooth}
+  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--text);
+       overflow-x:hidden;-webkit-font-smoothing:antialiased;
+       background-image:radial-gradient(ellipse 70% 35% at 50% 0%,rgba(99,102,241,.16),transparent)}
+  a{color:inherit}
+
+  /* nav */
+  .nav{position:sticky;top:0;z-index:50;background:rgba(11,17,32,.84);backdrop-filter:blur(14px);
+       border-bottom:1px solid var(--line)}
+  .nav-in{max-width:1120px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:850;font-size:16px;letter-spacing:-.2px}
+  .brand img{width:36px;height:36px;border-radius:11px;object-fit:cover;border:1px solid var(--line2)}
+  .nav-links{display:flex;align-items:center;gap:22px;font-size:13.5px;color:var(--muted);font-weight:600}
+  .nav-links a{text-decoration:none;transition:color .15s}
+  .nav-links a:hover{color:#fff}
+  .nav-cta{background:linear-gradient(135deg,var(--accent),#4F46E5);color:#fff;text-decoration:none;
+           padding:9px 16px;border-radius:11px;font-size:13px;font-weight:750;box-shadow:0 6px 18px rgba(99,102,241,.3)}
+  @media(max-width:760px){.nav-links{display:none}}
+
+  /* hero */
+  .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+  .hero{padding:56px 0 48px;display:grid;grid-template-columns:1.08fr .92fr;gap:36px;align-items:center}
+  @media(max-width:880px){.hero{grid-template-columns:1fr;padding:34px 0 36px;text-align:center}}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;background:rgba(99,102,241,.14);border:1px solid var(--line2);
+           color:#C7D2FE;padding:6px 13px;border-radius:99px;font-size:12px;font-weight:750;letter-spacing:.3px;margin-bottom:18px}
+  h1{font-size:clamp(2.1rem,4.6vw,3.45rem);font-weight:900;line-height:1.08;letter-spacing:-1px;margin-bottom:16px}
+  h1 .g{background:linear-gradient(135deg,#A5B4FC,#C4B5FD);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .hero-sub{color:var(--muted);font-size:17px;line-height:1.62;margin-bottom:26px;max-width:540px}
+  @media(max-width:880px){.hero-sub{margin:0 auto 24px}}
+  .cta-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  @media(max-width:880px){.cta-row{justify-content:center}}
+  .btn-main{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,var(--accent),var(--violet));
+            color:#fff;font-size:15.5px;font-weight:800;padding:15px 26px;border-radius:14px;text-decoration:none;
+            box-shadow:0 12px 32px rgba(99,102,241,.4);transition:transform .15s,box-shadow .15s}
+  .btn-main:hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(99,102,241,.5)}
+  .btn-sec{display:inline-flex;align-items:center;gap:8px;background:rgba(99,102,241,.1);border:1px solid var(--line2);
+           color:#E0E7FF;font-size:14.5px;font-weight:700;padding:14px 20px;border-radius:14px;text-decoration:none}
+  .hero-note{color:var(--dim);font-size:12.5px;margin-top:14px}
+
+  .hero-art{position:relative}
+  .art-frame{background:linear-gradient(160deg,#1E1B4B,#131E36);border:1px solid var(--line2);border-radius:26px;
+             padding:10px;box-shadow:0 24px 64px rgba(0,0,0,.45);overflow:hidden}
+  .art-frame img{width:100%;display:block;border-radius:18px;aspect-ratio:4/3;object-fit:cover}
+  .float-pills{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .fp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 8px;text-align:center}
+  .fp b{display:block;font-size:17px;font-weight:900;color:#fff}
+  .fp span{font-size:11px;color:var(--muted)}
+
+  /* sections */
+  section{padding:56px 0}
+  .sec-head{text-align:center;max-width:640px;margin:0 auto 34px}
+  .sec-head h2{font-size:clamp(1.6rem,3.4vw,2.25rem);font-weight:900;letter-spacing:-.5px;margin-bottom:10px}
+  .sec-head p{color:var(--muted);font-size:15px;line-height:1.6}
+
+  /* interactive demo */
+  .demo-shell{max-width:760px;margin:0 auto;background:linear-gradient(160deg,#16203B,#10172B);
+              border:1px solid var(--line2);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+  .demo-tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .dtab{background:rgba(15,23,42,.65);border:1px solid var(--line);color:var(--muted);padding:8px 14px;
+        border-radius:11px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
+  .dtab.on{background:rgba(99,102,241,.22);border-color:var(--accent2);color:#fff}
+  .demo-box{background:#0B1120;border:1px solid var(--line);border-radius:18px;padding:20px}
+  .demo-tag{font-size:11px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:.7px;margin-bottom:8px}
+  .demo-q{font-size:17px;font-weight:800;margin-bottom:14px;line-height:1.4}
+  .demo-opts{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}
+  @media(max-width:560px){.demo-opts{grid-template-columns:1fr}}
+  .dopt{background:var(--card);border:1.5px solid var(--line);color:#fff;padding:12px 14px;border-radius:12px;
+        text-align:left;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+  .dopt.ok{border-color:var(--ok);background:rgba(34,197,94,.14)}
+  .dopt.bad{border-color:#EF4444;background:rgba(239,68,68,.12)}
+  .demo-exp{background:rgba(99,102,241,.1);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;
+            font-size:13.5px;color:#E2E8F0;line-height:1.5}
+  .demo-code{font-family:'JetBrains Mono',monospace;background:#070B14;border:1px solid var(--line);border-radius:12px;
+             padding:12px;color:#E2E8F0;font-size:13px;width:100%;margin-bottom:10px}
+
+  /* grids */
+  .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+  .card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .ic{width:46px;height:46px;border-radius:14px;background:rgba(99,102,241,.14);border:1px solid var(--line);
+      display:flex;align-items:center;justify-content:center;font-size:23px}
+  .pill{font-size:11px;font-weight:750;padding:4px 9px;border-radius:99px;background:rgba(99,102,241,.14);color:#C7D2FE}
+  .pill.free{background:rgba(34,197,94,.14);color:#86EFAC}
+  .card h3{font-size:17px;font-weight:800;margin-bottom:6px}
+  .card p{color:var(--muted);font-size:13.5px;line-height:1.55}
+
+  /* comparison */
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:860px;margin:0 auto}
+  @media(max-width:700px){.cmp{grid-template-columns:1fr}}
+  .cmp-box{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+  .cmp-box.hi{background:linear-gradient(155deg,rgba(99,102,241,.18),var(--card));border-color:var(--accent2)}
+  .cmp-box h3{font-size:18px;font-weight:850;margin-bottom:12px}
+  .cmp-box ul{list-style:none;display:flex;flex-direction:column;gap:9px;font-size:14px;color:#CBD5E1}
+
+  /* pricing */
+  .price-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;max-width:740px;margin:0 auto}
+  .price{background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:26px 22px;position:relative;text-align:center}
+  .price.best{border-color:var(--accent2);background:linear-gradient(160deg,rgba(99,102,241,.18),var(--card));
+              box-shadow:0 16px 40px rgba(99,102,241,.2)}
+  .price .tag{position:absolute;top:-11px;left:50%;transform:translateX(-50%);
+              background:linear-gradient(135deg,var(--accent),var(--violet));color:#fff;
+              font-size:11px;font-weight:800;padding:4px 12px;border-radius:99px;letter-spacing:.4px}
+  .price .nm{font-size:15px;font-weight:750;color:#E2E8F0;margin-bottom:6px}
+  .price .am{font-size:40px;font-weight:900;letter-spacing:-1px}
+  .price .am small{font-size:14px;color:var(--muted);font-weight:650}
+  .price .ds{color:var(--muted);font-size:13px;margin:4px 0 18px}
+  .price ul{list-style:none;text-align:left;font-size:13.5px;color:#E2E8F0;margin-bottom:20px;display:flex;flex-direction:column;gap:8px}
+  .price li::before{content:"✓  ";color:#4ADE80;font-weight:900}
+  .price a{display:block;background:linear-gradient(135deg,var(--accent),#4F46E5);color:#fff;padding:13px;
+           border-radius:12px;text-decoration:none;font-weight:800;font-size:14.5px}
+
+  /* faq */
+  .faq-list{max-width:740px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+  details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+  summary{font-weight:750;font-size:15px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  summary::after{content:"+";color:var(--accent2);font-size:18px;font-weight:800}
+  details[open] summary::after{content:"−"}
+  details p{margin-top:10px;color:var(--muted);font-size:14px;line-height:1.6}
+
+  footer{text-align:center;padding:34px 20px;border-top:1px solid var(--line);color:var(--dim);font-size:12.5px;line-height:1.8}
   footer a{color:var(--accent2);text-decoration:none}
 </style>
 </head>
 <body>
 
-<section class="hero">
-  <div class="mascot">🐱</div>
-  <div class="badge">ОГЭ · ЕГЭ · ENGLISH</div>
-  <h1>+20 баллов к ЕГЭ<br><span class="g">с Professor Paws</span></h1>
-  <p class="sub">Короткие уроки по 5 минут: теория, практика и прогресс. Первый урок бесплатно — прямо в Telegram, без установки приложений.</p>
-  <a class="cta" href="https://t.me/profpaws_bot" target="_blank">Открыть в Telegram →</a>
-  <div class="note">45 Stars в месяц · оплата внутри Telegram</div>
-</section>
-
-<section>
-  <h2>Как это работает</h2>
-  <div class="grid">
-    <div class="card"><div class="em">⚡</div><h3>5 минут в день</h3><p>Короткие уроки: 3 карточки теории и 4 вопроса. Не отнимает вечер, но даёт движение каждый день.</p></div>
-    <div class="card"><div class="em">📈</div><h3>Прогресс и серия</h3><p>XP за правильные ответы, серия дней без пропусков и видимый прогресс по каждому направлению.</p></div>
-    <div class="card"><div class="em">🎯</div><h3>Разбор ошибок</h3><p>После каждого вопроса — объяснение. Учишься на своих ошибках, а не просто ставишь галочки.</p></div>
-    <div class="card"><div class="em">📚</div><h3>Три направления</h3><p>ОГЭ (математика), ЕГЭ (профиль) и английский язык. Можно переключаться между направлениями.</p></div>
-  </div>
-</section>
-
-<section>
-  <h2>С чего начать</h2>
-  <div class="steps">
-    <div class="step"><div class="n">1</div><div><h3>Открой бота</h3><p>Нажми «Открыть в Telegram» — бот сразу предложит приложение.</p></div></div>
-    <div class="step"><div class="n">2</div><div><h3>Выбери направление</h3><p>ОГЭ, ЕГЭ или английский. Первый урок — бесплатно.</p></div></div>
-    <div class="step"><div class="n">3</div><div><h3>Пройди урок</h3><p>Теория и вопросы с разбором. Получи XP и начни серию.</p></div></div>
-    <div class="step"><div class="n">4</div><div><h3>Открой полный доступ</h3><p>45 Stars в месяц — все уроки направления. Отмена в любой момент.</p></div></div>
-  </div>
-</section>
-
-<section>
-  <h2>Тарифы</h2>
-  <div class="price-wrap">
-    <div class="price">
-      <div class="nm">Неделя</div>
-      <div class="am">49 <small>Stars</small></div>
-      <div class="ds">7 дней доступа</div>
-      <ul><li>Все уроки направления</li><li>Прогресс и серия</li><li>Быстрый старт</li></ul>
-      <a href="https://t.me/profpaws_bot" target="_blank">Попробовать</a>
+<nav class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#">
+      <img src="assets/mascot.jpg" alt="Professor Paws" onerror="this.style.display='none'">
+      <span>Professor Paws</span>
+    </a>
+    <div class="nav-links">
+      <a href="#demo">Демо</a>
+      <a href="#tracks">Направления</a>
+      <a href="#pricing">Тарифы</a>
+      <a href="#faq">FAQ</a>
     </div>
-    <div class="price best">
-      <div class="tag">ВЫГОДНО</div>
-      <div class="nm">Месяц</div>
-      <div class="am">45 <small>Stars</small></div>
-      <div class="ds">30 дней доступа</div>
-      <ul><li>Все уроки направления</li><li>Теория и практика</li><li>Прогресс и серия</li><li>3 опроса в день в канале</li></ul>
-      <a href="https://t.me/profpaws_bot" target="_blank">Начать за 45 Stars</a>
-    </div>
+    <a class="nav-cta" href="https://t.me/profpaws_bot?start=landing_nav" target="_blank">Открыть бота</a>
   </div>
-  <p class="note" style="text-align:center">Оплата в Telegram Stars. Доступ активируется сразу после оплаты.</p>
-</section>
+</nav>
 
-<section class="faq">
-  <h2>Частые вопросы</h2>
-  <div class="q">Можно ли попробовать бесплатно?</div>
-  <div class="a">Да. Первый урок в каждом направлении бесплатный — его хватит, чтобы понять формат.</div>
-  <div class="q">Что если не понравится?</div>
-  <div class="a">Подписка на месяц не продлевается автоматически — ты сам решаешь, платить ли снова.</div>
-  <div class="q">Нужно ставить приложение?</div>
-  <div class="a">Нет. Всё работает внутри Telegram — в том же приложении, где ты переписываешься.</div>
-  <div class="q">Как оплатить?</div>
-  <div class="a">Внутри Telegram, кнопкой «Оплатить». Ничего вводить не нужно.</div>
-</section>
+<div class="wrap">
+  <section class="hero">
+    <div>
+      <div class="eyebrow">🐱 ОГЭ · ЕГЭ · ENGLISH · PYTHON · RUST · C++</div>
+      <h1>Учись по 5 минут в день <span class="g">прямо в Telegram</span></h1>
+      <p class="hero-sub">120 коротких уроков вместо скучных учебников: 2–3 карточки теории, разбор ошибок на тесте и живая практика кода с автопроверкой.</p>
+      <div class="cta-row">
+        <a class="btn-main" href="https://t.me/profpaws_bot?start=landing_hero" target="_blank">Попробовать бесплатно →</a>
+        <a class="btn-sec" href="#demo">Проверить формат</a>
+      </div>
+      <div class="hero-note">1 пробный урок бесплатно · без установки приложений</div>
+    </div>
+
+    <div class="hero-art">
+      <div class="art-frame">
+        <img src="assets/mascot-hero.jpg" alt="Professor Paws за ноутбуком">
+      </div>
+      <div class="float-pills">
+        <div class="fp"><b>120</b><span>уроков</span></div>
+        <div class="fp"><b>6</b><span>направлений</span></div>
+        <div class="fp"><b>49 ★</b><span>старт</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="sec-head">
+      <h2>Попробуй, как устроен урок</h2>
+      <p>Переключайся между экзаменами и программированием — так же всё работает внутри Telegram Mini App.</p>
+    </div>
+    <div class="demo-shell">
+      <div class="demo-tabs">
+        <button class="dtab on" data-demo="oge">📐 ОГЭ Математика</button>
+        <button class="dtab" data-demo="eng">🇬🇧 English</button>
+        <button class="dtab" data-demo="py">🐍 Python код</button>
+      </div>
+      <div class="demo-box" id="demo-box"></div>
+    </div>
+  </section>
+
+  <section id="tracks">
+    <div class="sec-head">
+      <h2>6 направлений в одной подписке</h2>
+      <p>Выбирай нужное или совмещай: подготовка к экзаменам, английский и программирование с нуля.</p>
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-top"><div class="ic">📐</div><span class="pill">30 уроков</span></div>
+        <h3>ОГЭ · Математика</h3>
+        <p>Дроби, алгебра, уравнения, треугольники, площади, графики и задачи реальной жизни с разбором каждого шага.</p>
+      </div>
+      <div class="card">
+        <div class="card-top"><div class="ic">🎯</div><span class="pill">30 уроков</span></div>
+        <h3>ЕГЭ · Профиль</h3>
+        <p>Показательные, логарифмы, тригонометрия, производные, теория вероятностей и стереометрия без воды.</p>
+      </div>
+      <div class="card">
+        <div class="card-top"><div class="ic">🇬🇧</div><span class="pill">30 уроков</span></div>
+        <h3>English</h3>
+        <p>Времена, артикли, фразовые глаголы, модальные конструкции, лексика и частые ловушки экзаменов.</p>
+      </div>
+      <div class="card">
+        <div class="card-top"><div class="ic">🐍</div><span class="pill free">10 уроков + код</span></div>
+        <h3>Python с нуля</h3>
+        <p>Переменные, условия, циклы, списки и функции. Пишешь код прямо в телефоне — сервер запускает и проверяет вывод.</p>
+      </div>
+      <div class="card">
+        <div class="card-top"><div class="ic">🦀</div><span class="pill free">10 уроков + код</span></div>
+        <h3>Rust с нуля</h3>
+        <p>Переменные <code>let</code>, типы, владение простыми словами, циклы и функции с проверкой структуры и вывода.</p>
+      </div>
+      <div class="card">
+        <div class="card-top"><div class="ic">⚙️</div><span class="pill free">10 уроков + код</span></div>
+        <h3>C++ с нуля</h3>
+        <p>Синтаксис, ввод/вывод <code>cout</code>, циклы, массивы и базовые алгоритмы — понятный старт в системный код.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>Почему это работает лучше зубрёжки</h2>
+      <p>Главное в подготовке — не марафоны раз в месяц, а регулярный короткий ритм каждый день.</p>
+    </div>
+    <div class="cmp">
+      <div class="cmp-box">
+        <h3>😓 Обычная подготовка</h3>
+        <ul>
+          <li>• Репетитор стоит 1500–2500 ₽ за 1 занятие</li>
+          <li>• Часовые видео сложно смотреть в транспорте</li>
+          <li>• Ошибки забываются без мгновенного разбора</li>
+          <li>• Пропустил неделю — бросил совсем</li>
+        </ul>
+      </div>
+      <div class="cmp-box hi">
+        <h3>🐱 С Professor Paws</h3>
+        <ul>
+          <li>• <b>149 Stars в месяц</b> сразу за все 6 направлений (или 49 ★/неделя)</li>
+          <li>• Урок занимает 5 минут — идеально в перерыве</li>
+          <li>• Объяснение после каждого ответа и запуск кода</li>
+          <li>• Серия дней 🔥, XP и мягкое напоминание в 19:00</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="sec-head">
+      <h2>Простые тарифы</h2>
+      <p>Пробный урок открыт бесплатно — сначала проверь формат, потом выбирай тариф.</p>
+    </div>
+    <div class="price-wrap">
+      <div class="price">
+        <div class="nm">Неделя</div>
+        <div class="am">49 <small>Stars</small></div>
+        <div class="ds">7 дней полного доступа</div>
+        <ul>
+          <li>Все 120 уроков (6 направлений)</li>
+          <li>Автопроверка кода Python/Rust/C++</li>
+          <li>Серия дней и статистика XP</li>
+        </ul>
+        <a href="https://t.me/profpaws_bot?start=landing_week" target="_blank">Попробовать 7 дней</a>
+      </div>
+      <div class="price best">
+        <div class="tag">ВЫГОДНО · −24%</div>
+        <div class="nm">Месяц</div>
+        <div class="am">149 <small>Stars</small></div>
+        <div class="ds">30 дней полного доступа (37 ★ в неделю)</div>
+        <ul>
+          <li>Все 120 уроков по 6 направлениям</li>
+          <li>Автопроверка кода и разбор ошибок</li>
+          <li>Ежедневные напоминания и серия 🔥</li>
+          <li>3 бесплатных опроса каждый день в канале</li>
+        </ul>
+        <a href="https://t.me/profpaws_bot?start=landing_month" target="_blank">Начать за 149 Stars →</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="sec-head"><h2>Частые вопросы</h2></div>
+    <div class="faq-list">
+      <details open>
+        <summary>Можно ли попробовать бесплатно?</summary>
+        <p>Да. Пробный урок открыт без подписки — можно посмотреть теорию, пройти тест и проверить формат перед оплатой.</p>
+      </details>
+      <details>
+        <summary>Нужно ли скачивать отдельное приложение?</summary>
+        <p>Нет. Всё открывается прямо внутри Telegram (Mini App) на iOS, Android и компьютере.</p>
+      </details>
+      <details>
+        <summary>Как работает оплата в Telegram Stars?</summary>
+        <p>Нажимаешь «Оплатить» в приложении, подтверждаешь в стандартном окне Telegram — доступ ко всем 120 урокам включается мгновенно.</p>
+      </details>
+      <details>
+        <summary>Подходит ли курс новичкам в программировании?</summary>
+        <p>Да, курсы Python, Rust и C++ написаны максимально простым языком: от «что такое программа и переменная» до циклов и функций.</p>
+      </details>
+    </div>
+  </section>
+</div>
 
 <footer>
-  © 2026 Professor Paws · Подготовка к ОГЭ, ЕГЭ и английскому<br>
-  <a href="https://t.me/profpaws_bot">Бот</a> · <a href="https://t.me/professorkitten">Канал</a> · <a href="/offer">Оферта</a> · <a href="/privacy">Политика</a>
+  © 2026 Professor Paws · Короткие уроки по ОГЭ, ЕГЭ, английскому и программированию<br>
+  <a href="https://t.me/profpaws_bot" target="_blank">Бот</a> ·
+  <a href="https://t.me/professorkitten" target="_blank">Канал</a> ·
+  <a href="offer.html">Оферта</a> ·
+  <a href="privacy.html">Политика конфиденциальности</a>
 </footer>
 
+<script>
+const DEMOS = {
+  oge: {
+    type: "quiz",
+    tag: "ОГЭ · Дроби и проценты",
+    q: "Сколько процентов составляет 15 от 60?",
+    opts: ["15%", "25%", "40%", "60%"],
+    ans: 1,
+    exp: "✅ Верно! 15 / 60 = 1/4 = 0,25 = 25%. Такой разбор показывается после каждого ответа."
+  },
+  eng: {
+    type: "quiz",
+    tag: "English · Phrasal Verbs",
+    q: "I need to ___ what happened yesterday.",
+    opts: ["find out", "give up", "take off", "run after"],
+    ans: 0,
+    exp: "✅ find out = выяснить, узнать. В приложении 30 уроков по самым частым ловушкам."
+  },
+  py: {
+    type: "code",
+    tag: "Python · Урок 1 · Практика кода",
+    q: "Напиши команду, которая выведет слово Привет:",
+    starter: 'print("Привет")',
+    expect: "Привет"
+  }
+};
+
+function renderDemo(key){
+  document.querySelectorAll(".dtab").forEach(b=>b.classList.toggle("on", b.dataset.demo===key));
+  const d = DEMOS[key];
+  const box = document.getElementById("demo-box");
+  if(d.type === "quiz"){
+    box.innerHTML = `
+      <div class="demo-tag">${d.tag}</div>
+      <div class="demo-q">${d.q}</div>
+      <div class="demo-opts">
+        ${d.opts.map((o,i)=>`<button class="dopt" data-i="${i}">${o}</button>`).join("")}
+      </div>
+      <div id="demo-res"></div>`;
+    box.querySelectorAll(".dopt").forEach(btn=>{
+      btn.onclick = () => {
+        const i = +btn.dataset.i;
+        box.querySelectorAll(".dopt").forEach(b=>{
+          const bi = +b.dataset.i;
+          b.classList.remove("ok","bad");
+          if(bi === d.ans) b.classList.add("ok");
+          else if(bi === i) b.classList.add("bad");
+        });
+        document.getElementById("demo-res").innerHTML = `<div class="demo-exp">${d.exp}</div>`;
+      };
+    });
+  } else {
+    box.innerHTML = `
+      <div class="demo-tag">${d.tag}</div>
+      <div class="demo-q">${d.q}</div>
+      <input id="demo-code-in" class="demo-code" value='${d.starter}'>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="dtab on" id="demo-run" style="padding:10px 18px">▶ Запустить проверку</button>
+        <span id="demo-code-out" style="font-size:13px;color:var(--muted)"></span>
+      </div>`;
+    document.getElementById("demo-run").onclick = () => {
+      const val = document.getElementById("demo-code-in").value;
+      const ok = val.includes("print") && val.includes("Привет");
+      const out = document.getElementById("demo-code-out");
+      out.style.color = ok ? "#4ADE80" : "#F87171";
+      out.textContent = ok ? "✅ Вывод: Привет — задача решена!" : "❌ Попробуй использовать print(\"Привет\")";
+    };
+  }
+}
+
+document.querySelectorAll(".dtab[data-demo]").forEach(b=>{
+  b.onclick = () => renderDemo(b.dataset.demo);
+});
+renderDemo("oge");
+</script>
 </body>
 </html>
