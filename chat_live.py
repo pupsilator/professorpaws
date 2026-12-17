@@ -6,6 +6,8 @@ from telegram.ext import CommandHandler, CallbackQueryHandler, MessageHandler, f
 import bot as b
 import content
 import db
+import campaigns
+from telegram.error import TelegramError
 
 
 def key(text, action):
@@ -19,11 +21,31 @@ def menu():
 
 async def start(update, ctx):
     u = update.effective_user
-    db.upsert_user(u.id, u.username or "", u.first_name or "", ctx.args[0][:64] if ctx.args else None)
-    await ctx.bot.set_chat_menu_button(chat_id=u.id, menu_button=MenuButtonCommands())
+    code = ctx.args[0][:64] if ctx.args else None
+    if code in campaigns.ADS:
+        with db.db() as c:
+            fresh = not c.execute("SELECT 1 FROM users WHERE user_id=?", (u.id,)).fetchone()
+        campaigns.record(u.id,code,fresh)
+    db.upsert_user(u.id, u.username or "", u.first_name or "", code)
+    if code in campaigns.ADS:
+        k = campaigns.ADS[code]
+        lesson = content.DIRECTIONS[k]["lessons"][0]
+        if not b.is_lesson_locked(u.id,k,0,lesson["id"]):
+            return await update.message.reply_text(
+                f"🐾 {lesson['title']}\n\nКороткая теория и тест с разбором ответов. Открыть урок можно бесплатно.",
+                reply_markup=Keys([key("Начать урок", f"read:{k}:0"),key("Другие курсы","home")]))
+    try:
+        await ctx.bot.set_chat_menu_button(chat_id=u.id, menu_button=MenuButtonCommands())
+    except TelegramError:
+        pass
     await update.message.reply_text("🐾 Professor Paws\n\n120 уроков с теорией и тестами прямо в чате. "
         + (f"Осталось {db.days_left(u.id)} дн. доступа." if db.is_subscribed(u.id)
            else "Первый урок одного направления бесплатно.") + "\n\nВыберите курс", reply_markup=menu())
+
+
+async def ads(update, ctx):
+    if update.effective_user.id in b.ADMIN_IDS:
+        await update.message.reply_text(campaigns.report(b.ADMIN_IDS))
 
 
 async def status(update, ctx):
@@ -120,7 +142,7 @@ def main():
     db.DB_PATH = Path("data") / "chat-live.db"
     db.init_db()
     app = ApplicationBuilder().token(b.BOT_TOKEN).post_init(setup).build()
-    for name,handler in dict(start=start,help=start,status=status,paysupport=support,tickets=tickets,
+    for name,handler in dict(start=start,ads=ads,help=start,status=status,paysupport=support,tickets=tickets,
                              stats=b.cmd_stats,refund=b.cmd_refund,funnel=b.cmd_funnel).items():
         app.add_handler(CommandHandler(name,handler,filters=filters.ChatType.PRIVATE))
     app.add_handler(CallbackQueryHandler(click,pattern=r"^(home$|(?:list|plans|read|buy|quiz|pick):)"))
