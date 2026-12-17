@@ -458,9 +458,9 @@ async def successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "Оплата получена. Доступ активирован!\n\n"
         f"Тариф: {content.PLANS.get(payload['plan'], {}).get('label', payload['plan'])}\n"
         f"Осталось: {left} дн.\n\n"
-        "Открывай приложение и продолжай обучение.",
+        "Нажми кнопку ниже и продолжай обучение.",
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+            [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))] if MINI_APP_URL.startswith("https://") else [InlineKeyboardButton("Открыть курс", callback_data="home")],
         ]),
     )
 
@@ -613,6 +613,9 @@ async def h_api_lesson(request):
 
     lesson = d["lessons"][index]
     locked = is_lesson_locked(uid, direction, index, lesson["id"])
+
+    if locked:
+        return json_response({"locked": True, "lesson": {"id": lesson["id"], "title": lesson["title"]}})
 
     # Do NOT send answers to the client — they are checked server-side.
     quiz_public = [
@@ -848,7 +851,7 @@ async def daily_reminder(context: ContextTypes.DEFAULT_TYPE):
                 "Пора заниматься! Сегодняшний урок ждёт в приложении.\n"
                 + (f"Твоя серия: {streak} дн. Не теряй её." if streak else "Начни серию сегодня."),
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))],
+                    [InlineKeyboardButton("Открыть курс", web_app=WebAppInfo(url=MINI_APP_URL))] if MINI_APP_URL.startswith("https://") else [InlineKeyboardButton("Открыть курс", callback_data="home")],
                 ]),
             )
             sent += 1
