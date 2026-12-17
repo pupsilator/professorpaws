@@ -1,0 +1,32 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Практикум • Professor Paws</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f2;color:#132e35;font:16px/1.45 Arial,sans-serif}main,header{max-width:820px;margin:auto;padding:20px}header{padding-top:32px}b{color:#087767;letter-spacing:1px;font-size:13px}h1{font-size:clamp(26px,5vw,39px);letter-spacing:-1px;margin:6px 0}nav{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{font-size:14px}input,select,button{display:block;font:inherit;padding:12px;border:1px solid #bfd2ce;border-radius:9px;background:white;color:inherit}button{background:#09695e;color:white;cursor:pointer;border:none}button+button{background:#173942}article{padding:7%;margin-bottom:20px;background:white;border-radius:16px}h2{font-size:24px;margin:8px 0}li{padding:12px 0;border-bottom:1px solid #dfe9e8}li::marker{font-weight:bold;color:#087767}ol{padding-left:23px}small{color:#526a70}footer{margin-top:24px;border-top:2px solid #173942;padding-top:10px} @page{size:A4;margin:16mm}@media print{body{background:white;color:black;font-size:12pt}header{display:none}article,main{padding:0;margin:0}article+article{break-before:page}li{break-inside:avoid}article{border-radius:0}}
+</style><header><b>PROFESSOR PAWS / МАТЕМАТИКА</b><h1>Самостоятельная за минуту</h1><p>Выберите тему и первый номер. Одинаковый номер всегда даёт те же задания. Ответы идут на отдельных страницах после всех вариантов.</p><nav><label>Тема<select id="topic"><option>Смешанная</option><option>Проценты</option><option>Уравнения</option><option>Дроби</option><option>Вероятность</option></select></label><label>Первый №<input id="seed" type="number" min="1" max="9999" value="1"></label><label>Вариантов<input id="count" type="number" min="1" max="30" value="2"></label><button id="next">Следующие</button><button onclick="window.print()">Печать / PDF</button></nav><p><label><input id="answers" style="display:inline" type="checkbox" checked> Включить ключи для учителя</label></p><small>Чтобы отправить только задания, снимите галочку и выберите «Сохранить как PDF» в окне печати. Работает без интернета.</small></header><main id="pages"></main>
+<script>
+function worksheet(n,topic){
+ let x=n*7919+71;const r=m=>(x=x*16807%2147483647)%m;
+ const gcd=(a,b)=>b?gcd(b,a%b):a;
+ const frac=(a,b)=>{let g=gcd(a,b);return b===g?String(a/g):a/g+'/'+b/g};
+ let items=[],seen=new Set();
+ while(items.length<8){
+ let i=items.length,t=topic||i%4+1,a=2+r(12),b=2+r(17),p=5*(1+r(12)),v=20*(2+r(45)),d=3+r(13),z=1+r(d-1),q,h;
+ let mode=topic?i%2:Math.floor(i/4);
+ if(t===1)[q,h]=mode?[`После скидки ${p}% цена составила ${v*(100-p)/100} ₽. Найдите исходную цену.`,`${v*(100-p)/100} × 100 / ${100-p} = ${v} ₽`]:[`Найдите ${p}% от ${v}.`,`${v} × ${p} / 100 = ${v*p/100}`];
+ if(t===2)[q,h]=mode?[`Решите уравнение ${a}(x − ${b}) = ${a*z}.`,`x = ${z} + ${b} = ${b+z}`]:[`Решите уравнение ${a}x + ${b} = ${a*z+b}.`,`x = (${a*z+b} − ${b}) / ${a} = ${z}`];
+ if(t===3)[q,h]=mode?[`Вычислите ${z}/${d} × ${a}/${b}. Сократите ответ.`,`${z*a}/${d*b} = ${frac(z*a,d*b)}`]:[`Вычислите ${z}/${d} + ${a}/${b}. Сократите ответ.`,`(${z*b} + ${a*d}) / ${d*b} = ${frac(z*b+a*d,d*b)}`];
+ if(t===4)[q,h]=[`В мешке красных шаров — ${a}, синих — ${b}. Наугад берут один. Какова вероятность достать ${mode?'синий':'красный'}?`,`${mode?b:a}/${a+b} = ${frac(mode?b:a,a+b)}`];
+ if(!seen.has(q)){seen.add(q);items.push([q,h])}
+ }return items
+}
+const el=id=>document.getElementById(id);
+function render(){
+ let n=Math.max(1,Math.min(9999,Math.trunc(+el('seed').value)||1)),c=Math.min(30,Math.max(1,Math.trunc(+el('count').value)||1)),topic=el('topic');
+ el('seed').value=n;el('count').value=c;
+ let out=['',''];
+ for(let i=0;i<c;i++){
+ let num=(n+i-1)%9999+1,rows=worksheet(num,topic.selectedIndex);
+ for(let k=0;k<2;k++)out[k]+=`<article><b>PROFESSOR PAWS • ВАРИАНТ ${num}</b><h2>${k?'Ключи для учителя':'Самостоятельная работа'} · ${topic.value}</h2><p>${k?'Один балл за каждый верный ответ.':'Имя _______________________ &nbsp; Дата __________'}</p><ol>${rows.map(row=>'<li>'+row[k]+'</li>').join('')}</ol><footer>${k?'Ответы и расчёты':'Результат _____ / 8'} · @profpaws_bot</footer></article>`
+ }el('pages').innerHTML=out[0]+(el('answers').checked?out[1]:'')
+}
+document.querySelector('header').onchange=render;el('next').onclick=()=>{el('seed').value=(+el('seed').value+ +el('count').value-1)%9999+1;render()};render()
+</script></html>

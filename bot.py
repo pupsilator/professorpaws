@@ -142,6 +142,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         source = context.args[0][:64]
     db.upsert_user(user.id, user.username or "", user.first_name or "", source)
 
+    if source and source.startswith("teacher"):
+        return await teacher(update, context)
     # Menu button opens the Mini App
     try:
         await context.bot.set_chat_menu_button(
@@ -330,7 +332,10 @@ async def cmd_refund(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"Возврат не удался: {e}")
         return
     with db.db() as conn:
-        conn.execute("DELETE FROM subscriptions WHERE user_id=?", (target_uid,))
+        if pay_row and pay_row["plan"] == "practice":
+            conn.execute("UPDATE payments SET plan='practice_refunded', stars=0 WHERE charge_id=?", (charge_id,))
+        else:
+            conn.execute("DELETE FROM subscriptions WHERE user_id=?", (target_uid,))
     await update.message.reply_text(f"Возврат выполнен для {target_uid}, доступ отозван.")
 
 
@@ -364,6 +369,35 @@ async def _make_invoice_link(application: Application, plan_key: str, direction:
     return await application.bot.create_invoice_link(**kwargs)
 
 
+PACK = Path(__file__).with_name("practice.html")
+PACK_COST = 499
+
+
+def owns_pack(uid):
+    with db.db() as conn:
+        return bool(conn.execute("SELECT 1 FROM payments WHERE user_id=? AND plan='practice'", (uid,)).fetchone())
+
+
+async def deliver_pack(message):
+    with PACK.open("rb") as f:
+        await message.reply_document(document=f, filename="Professor-Paws.html",
+            caption="Сохраните файл на компьютер и откройте в браузере. Для повторной загрузки отправьте /teacher.")
+
+
+async def teacher(update, context):
+    uid = update.effective_user.id
+    if update.effective_chat.type != "private":
+        return
+    if owns_pack(uid):
+        return await deliver_pack(update.effective_message)
+    db.log_event(uid, "teacher_view")
+    await update.effective_message.reply_invoice(
+        title="Генератор самостоятельных",
+        description="Офлайн HTML для компьютера. Проценты, уравнения, дроби, вероятность. 1–30 вариантов по 8 задач, ответы отдельно. Разовая покупка файла без подписки. Поддержка /paysupport.",
+        payload=plan_payload("practice", "math", uid), provider_token="", currency="XTR",
+        prices=[LabeledPrice("Генератор", PACK_COST)], start_parameter="teacher")
+
+
 async def pre_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Answer immediately — Telegram cancels the payment after 10 seconds."""
     q = update.pre_checkout_query
@@ -376,12 +410,17 @@ async def pre_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE):
         and q.currency == "XTR"
         and q.total_amount == plan["stars"]
     )
+    if payload["plan"] == "practice":
+        valid = (payload["user_id"] == str(q.from_user.id) and q.currency == "XTR"
+                 and q.total_amount == PACK_COST and PACK.is_file() and not owns_pack(q.from_user.id))
     await q.answer(ok=valid, error_message=None if valid else "Счёт устарел. Откройте курс и создайте новый.")
 
 
 def credit(charge, uid, amount, raw, paid_at, expires=None):
     invoice = parse_payload(raw)
     plan = invoice["plan"]
+    if plan == "practice" and invoice["user_id"] == str(uid) and amount == PACK_COST:
+        return db.save_payment(charge, uid, plan, amount, raw)
     if invoice["user_id"] != str(uid) or plan not in content.PLANS:
         return False
     if isinstance(expires, (int, float)):
@@ -432,6 +471,10 @@ async def successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE)
     payload = parse_payload(payment.invoice_payload)
     charge_id = payment.telegram_payment_charge_id
 
+    if payload["plan"] == "practice" and payment.currency == "XTR":
+        if credit(charge_id, user.id, payment.total_amount, payment.invoice_payload, datetime.now()):
+            await deliver_pack(update.effective_message)
+        return
     if payment.currency != "XTR" or payload["user_id"] != str(user.id) or payload["plan"] not in content.PLANS:
         logger.error("Unrecognized payment, manual review required")
         return
@@ -1109,6 +1152,7 @@ async def main_async():
 
     application = ApplicationBuilder().token(BOT_TOKEN).post_init(post_init).build()
 
+    application.add_handler(CommandHandler("teacher", teacher))
     application.add_handler(CommandHandler("start", cmd_start))
     application.add_handler(CommandHandler("status", cmd_status))
     application.add_handler(CommandHandler("paysupport", cmd_paysupport))
